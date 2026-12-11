@@ -19,13 +19,14 @@ export async function POST(req: Request) {
   const nascimento = texto(b.nascimento, 10);
   const pin = texto(b.pin, 6);
   const quiosque = b.quiosque === true;
+  const reset = b.reset === true; // 'Esqueci meu PIN': redefine com data de nascimento conferida
 
   if (!(await dentroDoLimite(db, `primeiro:ip:${ipDe(req)}`, 10, 600)))
     return erro('Muitas tentativas. Aguarde alguns minutos.', 429);
   if (!(await dentroDoLimite(db, `primeiro:cracha:${empresa.id}:${cracha}`, 5, 3600)))
     return erro('Muitas tentativas para este crachá. Procure o RH.', 429);
 
-  if (b.aceite !== true) return erro('É preciso aceitar o termo para continuar.');
+  if (b.aceite !== true && !reset) return erro('É preciso aceitar o termo para continuar.');
   if (!RE_DATA.test(nascimento)) return erro('Informe a data de nascimento.');
   const fraco = pinFraco(pin);
   if (fraco) return erro(fraco);
@@ -39,39 +40,46 @@ export async function POST(req: Request) {
 
   if (!c || !c.ativo) return NextResponse.json({ erro: 'Crachá não encontrado. Se você é novo, faça seu cadastro.', semCadastro: true }, { status: 404 });
   if (c.cadastro_status !== 'aprovado') return erro('Seu cadastro está aguardando validação da liderança.', 403);
-  if (c.pin_hash) return erro('Você já criou seu PIN. Se esqueceu, peça ao RH para redefinir.', 409);
+  if (reset) {
+    if (!c.pin_hash) return erro('Você ainda não tem PIN. Use "Primeiro acesso / criar PIN".', 400);
+    if (!c.data_nascimento) return erro('Não há data de nascimento no seu cadastro. Peça ao RH para redefinir o seu PIN.', 403);
+    if (c.data_nascimento !== nascimento) return erro('Data de nascimento não confere com o cadastro. Se estiver errada, procure o RH.', 401);
+  } else if (c.pin_hash) {
+    return erro('Você já criou seu PIN. Se esqueceu, use "Esqueci meu PIN".', 409);
+  }
 
-  // Data de nascimento: se o RH já cadastrou, precisa conferir; se não, a pessoa informa agora
-  const informouAgora = !c.data_nascimento;
-  if (informouAgora) {
+  // Data de nascimento: na criação, confere (ou a pessoa informa agora). Na redefinição já foi conferida acima.
+  const informouAgora = !reset && !c.data_nascimento;
+  if (!reset && informouAgora) {
     const ano = Number(nascimento.slice(0, 4));
     const anoAtual = new Date().getFullYear();
     if (ano < anoAtual - 90 || ano > anoAtual - 14) return erro('Confira a data de nascimento.');
-  } else if (c.data_nascimento !== nascimento) {
+  } else if (!reset && c.data_nascimento !== nascimento) {
     return erro('Data de nascimento não confere com o cadastro. Se estiver errada, procure o RH.', 401);
   }
 
   // Grava só se ninguém criou o PIN nesse meio tempo
-  const { data: gravado } = await db
-    .from('colaboradores')
-    .update({
-      pin_hash: await hashPin(pin),
-      pin_tentativas: 0,
-      pin_bloqueado_ate: null,
-      termo_versao: empresa.termo_colaborador_versao,
-      termo_aceito_em: new Date().toISOString(),
-      ...(informouAgora ? { data_nascimento: nascimento } : {}),
-    })
-    .eq('id', c.id)
-    .is('pin_hash', null)
-    .select('id')
-    .maybeSingle();
-  if (!gravado) return erro('Você já criou seu PIN. Se esqueceu, peça ao RH para redefinir.', 409);
+  const campos = {
+    pin_hash: await hashPin(pin),
+    pin_tentativas: 0,
+    pin_bloqueado_ate: null,
+    ...(reset
+      ? {}
+      : {
+          termo_versao: empresa.termo_colaborador_versao,
+          termo_aceito_em: new Date().toISOString(),
+          ...(informouAgora ? { data_nascimento: nascimento } : {}),
+        }),
+  };
+  let upd = db.from('colaboradores').update(campos).eq('id', c.id);
+  if (!reset) upd = upd.is('pin_hash', null); // na criação, evita corrida; na redefinição sobrescreve de propósito
+  const { data: gravado } = await upd.select('id').maybeSingle();
+  if (!gravado) return erro(reset ? 'Não foi possível redefinir agora. Tente de novo.' : 'Você já criou seu PIN. Se esqueceu, use "Esqueci meu PIN".', 409);
 
   const ator = { tipo: 'colaborador' as const, id: c.id, nome: c.nome };
   if (informouAgora)
     await auditar(db, { empresaId: empresa.id, ator, acao: 'colaborador.nascimento_informado', detalhes: { origem: 'primeiro acesso' }, req });
-  await auditar(db, { empresaId: empresa.id, ator, acao: 'colaborador.pin_criado', req });
+  await auditar(db, { empresaId: empresa.id, ator, acao: reset ? 'colaborador.pin_redefinido' : 'colaborador.pin_criado', req });
   await auditar(db, { empresaId: empresa.id, ator, acao: 'lgpd.termo_aceito', detalhes: { versao: empresa.termo_colaborador_versao }, req });
 
   const token = criarToken(c.id, empresa.id, quiosque);
