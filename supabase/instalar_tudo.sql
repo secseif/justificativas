@@ -101,6 +101,9 @@ create table if not exists public.colaboradores (
   pin_hash           text,
   pin_tentativas     int not null default 0,
   pin_bloqueado_ate  timestamptz,
+  pin_reset_cod_hash text,
+  pin_reset_expira   timestamptz,
+  pin_reset_tentativas int not null default 0,
   termo_versao       text,
   termo_aceito_em    timestamptz,
   ativo              boolean not null default true,
@@ -132,6 +135,7 @@ create table if not exists public.gestores (
   termo_versao     text,
   termo_aceito_em  timestamptz,
   ativo            boolean not null default true,
+  senha_provisoria boolean not null default false,
   criado_em        timestamptz not null default now()
 );
 create unique index if not exists gestores_email_uidx on public.gestores (lower(email));
