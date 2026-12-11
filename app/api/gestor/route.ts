@@ -21,7 +21,7 @@ export async function GET(req: Request) {
   after(() => enviarEmailsAgendados(db, ctx.empresa, 20).then(() => undefined, (e) => console.error('agendados', e)));
   const { data: prefs } = await db
     .from('gestores')
-    .select('notif_email, notif_push, notif_whatsapp, resumo_diario, telefone')
+    .select('notif_email, notif_push, notif_whatsapp, resumo_diario, telefone, senha_provisoria')
     .eq('id', ctx.id)
     .single();
   const setorIds = [...new Set(ctx.pessoas.flatMap((p) => p.escopos.map((e) => e.setor_id)))];
@@ -56,6 +56,7 @@ export async function GET(req: Request) {
     mfaObrigatorio: CARGOS_MFA.includes(ctx.cargo) && ctx.empresa.exigir_mfa_gestao,
     termoPendente: ctx.termo_versao !== ctx.empresa.termo_gestor_versao,
     termo: { versao: ctx.empresa.termo_gestor_versao, texto: ctx.empresa.termo_gestor_texto },
+    senhaProvisoria: !!(prefs as { senha_provisoria?: boolean } | null)?.senha_provisoria,
     atuacao: ctx.pessoas.map((p) => ({
       nome: p.nome,
       cargo: p.cargo,
@@ -100,6 +101,12 @@ export async function POST(req: Request) {
   }
   if (b.acao === 'acesso') {
     await auditar(db, { empresaId: r.ctx.empresa.id, ator, acao: 'gestor.entrou', detalhes: { aal: r.ctx.aal, metodo: texto(b.metodo, 20) }, req });
+    return ok();
+  }
+  if (b.acao === 'senha_trocada') {
+    // A troca em si é feita no cliente (Supabase Auth). Aqui só baixamos a marca de senha provisória.
+    await db.from('gestores').update({ senha_provisoria: false }).eq('id', r.ctx.id);
+    await auditar(db, { empresaId: r.ctx.empresa.id, ator, acao: 'gestor.senha_definida', req });
     return ok();
   }
   return erro('Ação inválida.');

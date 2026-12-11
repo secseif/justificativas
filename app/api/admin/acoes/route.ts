@@ -1,3 +1,4 @@
+import { randomBytes } from 'crypto';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { bloqueioEscrita } from '@/lib/piloto';
 import { adminDaRequisicao } from '@/lib/admin';
@@ -10,9 +11,18 @@ import { validarCampos } from '@/lib/validar';
 import { corpoJson, erro, ok, texto, RE_UUID } from '@/lib/http';
 import { novaChaveQuiosque } from '@/lib/presenca';
 import { enviarLinkAcesso } from '@/lib/acesso';
+import { CARGOS, CARGOS_AMPLOS } from '@/lib/tipos';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
+
+const ALFABETO = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+function senhaTemporaria(tamanho = 12) {
+  const b = randomBytes(tamanho);
+  let s = '';
+  for (let i = 0; i < tamanho; i++) s += ALFABETO[b[i] % ALFABETO.length];
+  return s + '#7'; // garante número e símbolo
+}
 
 /**
  * Ações especiais da Administração:
@@ -147,6 +157,51 @@ export async function POST(req: Request) {
       if (error) return erro(error.code === '23505' ? 'Este domínio já está em uso.' : 'Não foi possível salvar.', 400);
       await auditar(db, { empresaId: ctx.empresa.id, ator, acao: 'empresa.configuracoes', detalhes: Object.fromEntries(Object.keys(d).map((k) => [k, k.startsWith('termo_') && k.endsWith('texto') ? '(texto alterado)' : d[k]])), req });
       return ok();
+    }
+
+    case 'promover': {
+      // Transforma um colaborador em acesso de gestão, com senha temporária (troca obrigatória no 1º login)
+      const cracha = texto(b.cracha, 30);
+      const cargo = texto(b.cargo, 20);
+      const emailIn = texto(b.email, 120).trim().toLowerCase();
+      if (!cracha) return erro('Informe o crachá do colaborador.');
+      if (!(cargo in CARGOS) || cargo === 'admin') return erro('Escolha um cargo de gestão válido.');
+      const { data: col } = await db
+        .from('colaboradores')
+        .select('id, nome, cracha, email, setor_id, area_id, turno_id, ativo')
+        .eq('empresa_id', ctx.empresa.id)
+        .eq('cracha', cracha)
+        .maybeSingle();
+      if (!col || !col.ativo) return erro('Não encontramos um colaborador ativo com esse crachá.', 404);
+      const email = emailIn || (col.email || '').trim().toLowerCase();
+      if (!email) return erro('Informe um e-mail para o acesso de gestão desta pessoa (ela não tem e-mail no cadastro).');
+      const { data: jaG } = await db.from('gestores').select('id, nome').eq('empresa_id', ctx.empresa.id).eq('cracha', col.cracha).maybeSingle();
+      if (jaG) return erro(`O crachá ${col.cracha} já está ligado ao acesso de gestão de ${jaG.nome}.`);
+      const { data: jaEmail } = await db.from('gestores').select('id').ilike('email', email).maybeSingle();
+      if (jaEmail) return erro('Este e-mail já tem um acesso de gestão. Use outro e-mail.');
+
+      const { data: g, error: eg } = await db
+        .from('gestores')
+        .insert({ empresa_id: ctx.empresa.id, nome: col.nome, cracha: col.cracha, email, cargo, ativo: true, senha_provisoria: true })
+        .select('id')
+        .single();
+      if (eg || !g) return erro(eg?.code === '23505' ? 'Este e-mail já tem um acesso de gestão.' : 'Não foi possível criar o acesso de gestão.', 400);
+
+      // Escopo inicial: líder cobre o próprio setor+turno; demais cargos cobrem o setor; RH/diretoria = empresa inteira (sem escopo)
+      if (!CARGOS_AMPLOS.includes(cargo)) {
+        await db.from('gestor_escopos').insert({ gestor_id: g.id, setor_id: col.setor_id, area_id: col.area_id, turno_id: cargo === 'lider' ? col.turno_id : null });
+      }
+
+      const senha = senhaTemporaria();
+      const { data: u, error: eu } = await db.auth.admin.createUser({ email, password: senha, email_confirm: true });
+      if (eu || !u?.user) {
+        await db.from('gestor_escopos').delete().eq('gestor_id', g.id);
+        await db.from('gestores').delete().eq('id', g.id);
+        return erro(`Não foi possível criar o login (${eu?.message ?? 'erro'}). Verifique se o e-mail já existe.`, 400);
+      }
+      await db.from('gestores').update({ user_id: u.user.id }).eq('id', g.id);
+      await auditar(db, { empresaId: ctx.empresa.id, ator, acao: 'gestor.promovido', entidade: 'gestor', entidadeId: g.id, detalhes: { nome: col.nome, cargo, email }, req });
+      return ok({ nome: col.nome, email, senha, cargo });
     }
   }
   return erro('Ação inválida.');

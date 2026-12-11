@@ -18,10 +18,11 @@ import Relatorios from '@/components/painel/Relatorios';
 import VisaoGeral from '@/components/painel/VisaoGeral';
 import Alertas from '@/components/painel/Alertas';
 import MinhaConta from '@/components/painel/MinhaConta';
+import NovaJustificativa from '@/components/painel/NovaJustificativa';
 import Admin from '@/components/painel/admin/Admin';
 import type { Contexto, Opcao } from '@/components/painel/tipos';
 
-type Aba = 'pendentes' | 'historico' | 'relatorios' | 'visao' | 'alertas' | 'admin' | 'suporte' | 'conta';
+type Aba = 'nova' | 'pendentes' | 'historico' | 'relatorios' | 'visao' | 'alertas' | 'admin' | 'suporte' | 'conta';
 
 export default function Pagina() {
   return (
@@ -45,6 +46,39 @@ function Topo({ ctx, direita }: { ctx?: Contexto | null; direita?: React.ReactNo
         {direita}
       </div>
     </header>
+  );
+}
+
+/** Primeiro acesso com senha temporária: a pessoa precisa criar a senha dela antes de usar o sistema */
+function TrocaSenhaProvisoria({ aoConcluir }: { aoConcluir: () => void }) {
+  const sb = supabaseBrowser();
+  const [senha, setSenha] = useState('');
+  const [senha2, setSenha2] = useState('');
+  const [erro, setErro] = useState('');
+  const [ocupado, setOcupado] = useState(false);
+  async function salvar(e: React.FormEvent) {
+    e.preventDefault();
+    setErro('');
+    if (senha.length < 10) return setErro('Use ao menos 10 caracteres.');
+    if (senha !== senha2) return setErro('As senhas não conferem.');
+    setOcupado(true);
+    const { error } = await sb.auth.updateUser({ password: senha });
+    if (error) { setOcupado(false); return setErro(error.message); }
+    await api('/api/gestor', { method: 'POST', body: { acao: 'senha_trocada' } });
+    setOcupado(false);
+    aoConcluir();
+  }
+  return (
+    <form onSubmit={salvar} className="coluna-gap" style={{ maxWidth: 420 }}>
+      <label className="campo">Nova senha
+        <input type="password" autoComplete="new-password" value={senha} onChange={(e) => setSenha(e.target.value)} required />
+      </label>
+      <label className="campo">Repita a senha
+        <input type="password" autoComplete="new-password" value={senha2} onChange={(e) => setSenha2(e.target.value)} required />
+      </label>
+      {erro && <div className="aviso erro" role="alert">{erro}</div>}
+      <button className="btn" disabled={ocupado}>{ocupado ? 'Salvando…' : 'Salvar e continuar'}</button>
+    </form>
   );
 }
 
@@ -132,6 +166,17 @@ function Painel() {
         </main>
       </>
     );
+  if (ctx.senhaProvisoria)
+    return (
+      <>
+        <Topo ctx={ctx} direita={sair} />
+        <main className="conteudo">
+          <h2 style={{ margin: 0 }}>Crie a sua senha</h2>
+          <div className="aviso info">Você entrou com uma senha temporária. Defina uma senha sua para continuar — ela passa a ser a única válida.</div>
+          <TrocaSenhaProvisoria aoConcluir={carregar} />
+        </main>
+      </>
+    );
   if (ctx.termoPendente)
     return (
       <>
@@ -155,6 +200,7 @@ function Principal({ ctx, recarregar, sair, abaInicial, como }: { ctx: Contexto;
   const admin = CARGOS_ADMIN.includes(ctx.gestor.cargo) && ctx.atuacao.find((a) => !a.delegado)?.amplo;
 
   const abas: { id: Aba; rotulo: string }[] = [
+    ...(ctx.gestor.cracha ? [{ id: 'nova' as Aba, rotulo: 'Nova justificativa' }] : []),
     ...(aprova ? [{ id: 'pendentes' as Aba, rotulo: 'Pendentes' }] : []),
     { id: 'historico', rotulo: 'Histórico' },
     { id: 'relatorios', rotulo: 'Relatórios' },
@@ -240,6 +286,7 @@ function Principal({ ctx, recarregar, sair, abaInicial, como }: { ctx: Contexto;
             </button>
           ))}
         </div>
+        {aba === 'nova' && <NovaJustificativa aoEnviar={recarregar} />}
         {aba === 'pendentes' && <Pendentes ctx={ctx} setores={visiveis} versao={versao} aoVerHistorico={(id) => { setDestacar(id); setAba('historico'); }} />}
         {aba === 'historico' && <Historico setores={visiveis} ctx={ctx} destacar={destacar} />}
         {aba === 'relatorios' && <Relatorios ctx={ctx} setores={visiveis} turnos={turnos} colabInicial={colabRel} />}

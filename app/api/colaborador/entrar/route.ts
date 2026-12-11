@@ -1,6 +1,7 @@
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { empresaPorSlug } from '@/lib/empresa';
 import { conferirPin, criarToken, cookieSessao } from '@/lib/sessao-colab';
+import { gestorAtivoPorCracha } from '@/lib/gestor';
 import { dentroDoLimite } from '@/lib/limites';
 import { auditar } from '@/lib/auditoria';
 import { corpoJson, erro, ipDe, texto } from '@/lib/http';
@@ -22,6 +23,10 @@ export async function POST(req: Request) {
 
   if (!(await dentroDoLimite(db, `entrar:ip:${ipDe(req)}`, 30, 300)))
     return erro('Muitas tentativas deste aparelho. Aguarde alguns minutos.', 429);
+
+  // Quem é da gestão entra pelo painel (e-mail e senha), não pelo app do colaborador
+  const gestor = await gestorAtivoPorCracha(db, empresa.id, cracha);
+  if (gestor) return NextResponse.json({ eGestor: true, nome: gestor.nome }, { status: 403 });
 
   const { data: c } = await db
     .from('colaboradores')
