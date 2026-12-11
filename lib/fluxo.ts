@@ -786,7 +786,12 @@ export async function criarJustificativa(
     .eq('cracha', colab.cracha)
     .eq('ativo', true)
     .maybeSingle();
-  const solicitanteCargo = comoGestor && nivelDoCargo(comoGestor.cargo) > 0 && nivelDoCargo(comoGestor.cargo) < 9 ? comoGestor.cargo : null;
+  // O analista aprova a própria justificativa: por isso a dele entra como solicitação comum
+  // (visível e aprovável por ele mesmo). Os demais cargos continuam subindo a escada normalmente.
+  const solicitanteCargo =
+    comoGestor && comoGestor.cargo !== 'analista' && nivelDoCargo(comoGestor.cargo) > 0 && nivelDoCargo(comoGestor.cargo) < 9
+      ? comoGestor.cargo
+      : null;
 
   // Colaborador: segue a regra de aprovação. Alguém da gestão: segue a escada (só cargos acima dele, 1 etapa).
   let cargos1: string[] = solicitanteCargo
@@ -933,7 +938,7 @@ export async function decidir(
   if (bl) throw new ErroNegocio(bl, 423);
   const j = data as Just | null;
   if (!j) throw new ErroNegocio('Justificativa não encontrada.', 404);
-  if (ctx.cracha && ctx.cracha === j.colaborador_cracha) throw new ErroNegocio('Você não pode decidir a sua própria justificativa.', 403);
+  if (ctx.cracha && ctx.cracha === j.colaborador_cracha && ctx.cargo !== 'analista') throw new ErroNegocio('Você não pode decidir a sua própria justificativa.', 403);
   if (!podeVer(ctx, j.setor_id, j.turno_id, j.area_id, j.solicitante_nivel ?? 0, j.colaborador_cracha)) throw new ErroNegocio('Esta justificativa não é da sua área.', 403);
   if (j.status !== 'pendente') throw new ErroNegocio('Esta justificativa já foi decidida.', 409);
 
@@ -1118,7 +1123,7 @@ export async function confirmarOcorrencia(
     ator = { tipo: 'colaborador', id: quem.colab.colab.id, nome: quem.colab.colab.nome };
   } else if (quem.gestor) {
     const ctx = quem.gestor;
-    if (ctx.cracha && ctx.cracha === j.colaborador_cracha) throw new ErroNegocio('Você não pode confirmar a sua própria justificativa.', 403);
+    if (ctx.cracha && ctx.cracha === j.colaborador_cracha && ctx.cargo !== 'analista') throw new ErroNegocio('Você não pode confirmar a sua própria justificativa.', 403);
     if (!podeVer(ctx, j.setor_id, j.turno_id, j.area_id, j.solicitante_nivel ?? 0, j.colaborador_cracha)) throw new ErroNegocio('Esta justificativa não é da sua área.', 403);
     const cobrem = ctx.pessoas.filter((p) => pessoaCobre(p, j.setor_id, j.turno_id, j.area_id));
     const p = cobrem.find((x) => !x.delegado) ?? cobrem[0];
