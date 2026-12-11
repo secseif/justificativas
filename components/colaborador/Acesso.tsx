@@ -78,6 +78,7 @@ export default function Acesso({ empresa, quiosque, aoEntrar }: Props) {
   const [camera, setCamera] = useState(false);
   const [semCadastro, setSemCadastro] = useState(false);
   const [aguardando, setAguardando] = useState(false);
+  const [reset, setReset] = useState(false); // 'Esqueci meu PIN': redefine o PIN com a data de nascimento
   const entradaCracha = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -96,6 +97,7 @@ export default function Acesso({ empresa, quiosque, aoEntrar }: Props) {
     setOcupado(false);
     if (r.status === 409 && r.j.primeiroAcesso) {
       setPin('');
+      setReset(false);
       return setEtapa('primeiro');
     }
     if (!r.ok) {
@@ -110,11 +112,11 @@ export default function Acesso({ empresa, quiosque, aoEntrar }: Props) {
     e.preventDefault();
     setErro('');
     if (pin !== pin2) return setErro('Os PINs não conferem.');
-    if (!aceite) return setErro('Leia e aceite o termo para continuar.');
+    if (!reset && !aceite) return setErro('Leia e aceite o termo para continuar.');
     setOcupado(true);
     const r = await apiColab<{ token?: string; semCadastro?: boolean }>('/api/colaborador/primeiro-acesso', {
       method: 'POST',
-      body: { slug: empresa.slug, cracha: cracha.trim(), nascimento: nasc, pin, aceite, quiosque },
+      body: { slug: empresa.slug, cracha: cracha.trim(), nascimento: nasc, pin, aceite: reset ? true : aceite, quiosque, reset },
     });
     setOcupado(false);
     if (!r.ok) {
@@ -130,7 +132,7 @@ export default function Acesso({ empresa, quiosque, aoEntrar }: Props) {
         empresa={empresa}
         crachaInicial={cracha.trim()}
         aoVoltar={() => { setEtapa(quiosque ? 'cracha' : 'pin'); setErro(''); setPin(''); }}
-        aoIrPrimeiroAcesso={(c) => { setCracha(c); setErro(''); setPin(''); setEtapa('primeiro'); }}
+        aoIrPrimeiroAcesso={(c) => { setCracha(c); setErro(''); setPin(''); setReset(false); setEtapa('primeiro'); }}
       />
     );
   }
@@ -139,8 +141,8 @@ export default function Acesso({ empresa, quiosque, aoEntrar }: Props) {
     return (
       <form onSubmit={criar} className="coluna-gap">
         <div>
-          <h2 style={{ margin: '0 0 4px', fontSize: 20 }}>Primeiro acesso</h2>
-          <p className="meta" style={{ margin: 0 }}>Informe sua data de nascimento e crie um PIN de 4 a 6 números. O PIN é pessoal: não compartilhe.</p>
+          <h2 style={{ margin: '0 0 4px', fontSize: 20 }}>{reset ? 'Redefinir meu PIN' : 'Primeiro acesso'}</h2>
+          <p className="meta" style={{ margin: 0 }}>{reset ? 'Confirme sua data de nascimento e crie um novo PIN de 4 a 6 números.' : 'Informe sua data de nascimento e crie um PIN de 4 a 6 números. O PIN é pessoal: não compartilhe.'}</p>
         </div>
         <div className="fixo">Crachá {cracha}</div>
         <label className="campo">Data de nascimento
@@ -154,15 +156,19 @@ export default function Acesso({ empresa, quiosque, aoEntrar }: Props) {
             <input type="password" inputMode="numeric" autoComplete="new-password" pattern="\d{4,6}" maxLength={6} value={pin2} onChange={(e) => setPin2(e.target.value.replace(/\D/g, ''))} required />
           </label>
         </div>
-        <div className="cartao" style={{ maxHeight: 220, overflowY: 'auto' }}>
-          <div className="rotulo">Termo de ciência (LGPD) · versão {empresa.termo_colaborador_versao}</div>
-          <div className="motivo">{empresa.termo_colaborador_texto}</div>
-        </div>
-        <label className="check"><input type="checkbox" checked={aceite} onChange={(e) => setAceite(e.target.checked)} /> Li e concordo com o termo</label>
+        {!reset && (
+          <>
+            <div className="cartao" style={{ maxHeight: 220, overflowY: 'auto' }}>
+              <div className="rotulo">Termo de ciência (LGPD) · versão {empresa.termo_colaborador_versao}</div>
+              <div className="motivo">{empresa.termo_colaborador_texto}</div>
+            </div>
+            <label className="check"><input type="checkbox" checked={aceite} onChange={(e) => setAceite(e.target.checked)} /> Li e concordo com o termo</label>
+          </>
+        )}
         {erro && <div className="aviso erro" role="alert">{erro}</div>}
         {semCadastro && <button type="button" className="btn contorno" onClick={() => { setErro(''); setSemCadastro(false); setEtapa('cadastro'); }}>Fazer meu cadastro</button>}
-        <button className="btn" disabled={ocupado}>{ocupado ? 'Salvando…' : 'Criar PIN e entrar'}</button>
-        <button type="button" className="botao-link" onClick={() => { setEtapa(quiosque ? 'cracha' : 'pin'); setErro(''); }}>Voltar</button>
+        <button className="btn" disabled={ocupado}>{ocupado ? 'Salvando…' : reset ? 'Redefinir PIN e entrar' : 'Criar PIN e entrar'}</button>
+        <button type="button" className="botao-link" onClick={() => { setEtapa(quiosque ? 'cracha' : 'pin'); setErro(''); setReset(false); }}>Voltar</button>
         <p className="meta" style={{ margin: 0 }}>A data fica salva no seu cadastro e será pedida se você precisar criar um novo PIN.</p>
       </form>
     );
@@ -219,15 +225,20 @@ export default function Acesso({ empresa, quiosque, aoEntrar }: Props) {
           <div className="campo">
             <label className="campo" htmlFor="pin-pessoal">PIN</label>
             <input id="pin-pessoal" type="password" inputMode="numeric" autoComplete="current-password" maxLength={6} value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))} aria-describedby="pin-dica" />
-            <span className="dica" id="pin-dica">Esqueceu o PIN? Peça ao RH para redefinir.</span>
+            <span className="dica" id="pin-dica">4 a 6 números. É pessoal: não compartilhe.</span>
           </div>
           <button className="btn" disabled={ocupado}>{ocupado ? 'Entrando…' : 'Entrar'}</button>
         </>
       )}
       {erro && <div className={`aviso ${aguardando ? 'info' : 'erro'}`} role="alert">{erro}</div>}
       {!quiosque && (
-        <button type="button" className="botao-link" onClick={() => { if (!cracha.trim()) return setErro('Digite o crachá primeiro.'); setErro(''); setEtapa('primeiro'); }}>
+        <button type="button" className="botao-link" onClick={() => { if (!cracha.trim()) return setErro('Digite o crachá primeiro.'); setErro(''); setReset(false); setEtapa('primeiro'); }}>
           Primeiro acesso / criar PIN
+        </button>
+      )}
+      {!quiosque && (
+        <button type="button" className="botao-link" onClick={() => { if (!cracha.trim()) return setErro('Digite o crachá primeiro.'); setErro(''); setReset(true); setPin(''); setPin2(''); setNasc(''); setEtapa('primeiro'); }}>
+          Esqueci meu PIN
         </button>
       )}
       {!quiosque && empresa.autocadastro && (
