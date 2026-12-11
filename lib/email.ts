@@ -372,6 +372,23 @@ export function modeloAcessoGestao(empresa: Empresa, nome: string, link: string,
   };
 }
 
+/** Código de confirmação para o colaborador redefinir o PIN esquecido */
+export function modeloCodigoPin(empresa: Empresa, nome: string, codigo: string, minutos: number) {
+  const primeiro = (nome || '').split(' ')[0] || 'Olá';
+  const oi = saudacao(empresa.fuso);
+  const rodape = `O código vale por ${minutos} minutos. Se você não pediu para redefinir seu PIN, ignore este e-mail: seu PIN continua o mesmo.`;
+  return {
+    assunto: `Código para redefinir seu PIN · ${empresa.nome}`,
+    html: moldura(
+      empresa,
+      `<p>${oi}, ${esc(primeiro)}: use o código abaixo para criar um novo PIN de acesso.</p>
+       <p style="font-size:30px;font-weight:bold;letter-spacing:6px;margin:8px 0 16px;color:${esc(empresa.cor_primaria)}">${esc(codigo)}</p>
+       <p style="color:#5A5F66;font-size:13px">${esc(rodape)}</p>`
+    ),
+    texto: `${oi}, ${primeiro}: seu código para redefinir o PIN é ${codigo}.\n\n${rodape}`,
+  };
+}
+
 /** Aviso antecipado aprovado: o RH fica sabendo antes, mas ainda não ocorreu */
 export function modeloPrevisto(empresa: Empresa, d: DadosLinhas, quem: string) {
   const linhas = linhasJustificativa(d);

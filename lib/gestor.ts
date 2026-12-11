@@ -5,6 +5,19 @@ import { CARGOS_AMPLOS, CARGOS_MFA, nivelDoCargo, nivelVe } from './tipos';
 
 export type Escopo = { setor_id: string; area_id: string | null; turno_id: string | null };
 
+/** Se o crachá pertence a alguém da gestão (ativo), devolve o nome — para mandar ao painel em vez do app do colaborador */
+export async function gestorAtivoPorCracha(db: Db, empresaId: string, cracha: string): Promise<{ nome: string } | null> {
+  if (!cracha) return null;
+  const { data } = await db
+    .from('gestores')
+    .select('nome')
+    .eq('empresa_id', empresaId)
+    .eq('cracha', cracha)
+    .eq('ativo', true)
+    .maybeSingle();
+  return (data as { nome: string } | null) ?? null;
+}
+
 /** A própria pessoa ou alguém que delegou para ela hoje */
 export type Pessoa = {
   gestor_id: string;
