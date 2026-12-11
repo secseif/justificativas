@@ -67,7 +67,7 @@ function LeitorCamera({ aoLer, aoFechar }: { aoLer: (v: string) => void; aoFecha
 }
 
 export default function Acesso({ empresa, quiosque, aoEntrar }: Props) {
-  const [etapa, setEtapa] = useState<'cracha' | 'pin' | 'primeiro' | 'cadastro'>(quiosque ? 'cracha' : 'pin');
+  const [etapa, setEtapa] = useState<'cracha' | 'pin' | 'primeiro' | 'cadastro' | 'redefinir'>(quiosque ? 'cracha' : 'pin');
   const [cracha, setCracha] = useState('');
   const [pin, setPin] = useState('');
   const [nasc, setNasc] = useState('');
@@ -78,26 +78,36 @@ export default function Acesso({ empresa, quiosque, aoEntrar }: Props) {
   const [camera, setCamera] = useState(false);
   const [semCadastro, setSemCadastro] = useState(false);
   const [aguardando, setAguardando] = useState(false);
-  const [reset, setReset] = useState(false); // 'Esqueci meu PIN': redefine o PIN com a data de nascimento
+  const [gestao, setGestao] = useState<{ nome?: string } | null>(null); // crachá é de alguém da gestão
+  // Redefinir PIN com código por e-mail
+  const [resetEtapa, setResetEtapa] = useState<'pedir' | 'codigo'>('pedir');
+  const [resetInfo, setResetInfo] = useState<{ email: string; validadeMin: number } | null>(null);
+  const [codigo, setCodigo] = useState('');
   const entradaCracha = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (quiosque && etapa === 'cracha') entradaCracha.current?.focus();
   }, [quiosque, etapa]);
 
+  /** Crachá pertence a um gestor: manda para o painel. Retorna true se tratou. */
+  function ehGestao(j: { eGestor?: boolean; nome?: string }) {
+    if (j.eGestor) { setGestao({ nome: j.nome }); return true; }
+    return false;
+  }
+
   async function entrar(e?: React.FormEvent) {
     e?.preventDefault();
     setErro('');
     if (!cracha.trim() || !pin) return setErro('Informe crachá e PIN.');
     setOcupado(true);
-    const r = await apiColab<{ token?: string; primeiroAcesso?: boolean; cadastroPendente?: boolean }>('/api/colaborador/entrar', {
+    const r = await apiColab<{ token?: string; primeiroAcesso?: boolean; cadastroPendente?: boolean; eGestor?: boolean; nome?: string }>('/api/colaborador/entrar', {
       method: 'POST',
       body: { slug: empresa.slug, cracha: cracha.trim(), pin, quiosque },
     });
     setOcupado(false);
+    if (ehGestao(r.j)) return;
     if (r.status === 409 && r.j.primeiroAcesso) {
       setPin('');
-      setReset(false);
       return setEtapa('primeiro');
     }
     if (!r.ok) {
@@ -112,18 +122,76 @@ export default function Acesso({ empresa, quiosque, aoEntrar }: Props) {
     e.preventDefault();
     setErro('');
     if (pin !== pin2) return setErro('Os PINs não conferem.');
-    if (!reset && !aceite) return setErro('Leia e aceite o termo para continuar.');
+    if (!aceite) return setErro('Leia e aceite o termo para continuar.');
     setOcupado(true);
-    const r = await apiColab<{ token?: string; semCadastro?: boolean }>('/api/colaborador/primeiro-acesso', {
+    const r = await apiColab<{ token?: string; semCadastro?: boolean; eGestor?: boolean; nome?: string }>('/api/colaborador/primeiro-acesso', {
       method: 'POST',
-      body: { slug: empresa.slug, cracha: cracha.trim(), nascimento: nasc, pin, aceite: reset ? true : aceite, quiosque, reset },
+      body: { slug: empresa.slug, cracha: cracha.trim(), nascimento: nasc, pin, aceite, quiosque },
     });
     setOcupado(false);
+    if (ehGestao(r.j)) return;
     if (!r.ok) {
       setSemCadastro(!!r.j.semCadastro && empresa.autocadastro);
       return setErro(r.j.erro || 'Não foi possível concluir.');
     }
     aoEntrar(r.j.token ?? null);
+  }
+
+  /** Esqueci meu PIN — etapa 1: pede o código por e-mail */
+  async function pedirCodigo() {
+    setErro('');
+    if (!cracha.trim()) return setErro('Digite o crachá primeiro.');
+    setOcupado(true);
+    const r = await apiColab<{ enviado?: boolean; email?: string; validadeMin?: number; eGestor?: boolean; nome?: string }>('/api/colaborador/redefinir-pin', {
+      method: 'POST',
+      body: { slug: empresa.slug, cracha: cracha.trim(), etapa: 'pedir' },
+    });
+    setOcupado(false);
+    if (ehGestao(r.j)) return;
+    if (!r.ok) return setErro(r.j.erro || 'Não foi possível enviar o código.');
+    setResetInfo({ email: r.j.email || '', validadeMin: r.j.validadeMin || 15 });
+    setCodigo(''); setPin(''); setPin2(''); setNasc('');
+    setResetEtapa('codigo');
+  }
+
+  /** Esqueci meu PIN — etapa 2: confere o código e grava o novo PIN */
+  async function redefinir(e: React.FormEvent) {
+    e.preventDefault();
+    setErro('');
+    if (pin !== pin2) return setErro('Os PINs não conferem.');
+    setOcupado(true);
+    const r = await apiColab<{ ok?: boolean; eGestor?: boolean; nome?: string }>('/api/colaborador/redefinir-pin', {
+      method: 'POST',
+      body: { slug: empresa.slug, cracha: cracha.trim(), etapa: 'trocar', codigo, nascimento: nasc, pin },
+    });
+    setOcupado(false);
+    if (ehGestao(r.j)) return;
+    if (!r.ok) return setErro(r.j.erro || 'Não foi possível redefinir.');
+    aoEntrar(null);
+  }
+
+  function voltarInicio() {
+    setEtapa(quiosque ? 'cracha' : 'pin');
+    setErro(''); setPin(''); setPin2(''); setNasc(''); setCodigo('');
+    setGestao(null); setSemCadastro(false); setResetEtapa('pedir'); setResetInfo(null);
+  }
+
+  // Aviso: este crachá é de alguém da gestão
+  if (gestao) {
+    return (
+      <div className="coluna-gap">
+        <div>
+          <h2 style={{ margin: '0 0 4px', fontSize: 20 }}>Você faz parte da gestão</h2>
+          <p className="meta" style={{ margin: 0 }}>
+            {gestao.nome ? `${gestao.nome}, o ` : 'O '}seu crachá está vinculado a um acesso de gestão. Por aqui (crachá e PIN) é só para colaboradores.
+          </p>
+        </div>
+        <div className="aviso info">Entre pelo <strong>painel de gestão</strong> com seu e-mail e senha. Por lá você registra as suas justificativas e também aprova as da sua equipe.</div>
+        <a className="btn" href="/painel">Ir para o painel de gestão</a>
+        <p className="meta" style={{ margin: 0 }}>Não recebeu o e-mail com a senha temporária? Fale com o administrador do sistema para ele reenviar.</p>
+        <button type="button" className="botao-link" onClick={voltarInicio}>Voltar</button>
+      </div>
+    );
   }
 
   if (etapa === 'cadastro') {
@@ -132,7 +200,7 @@ export default function Acesso({ empresa, quiosque, aoEntrar }: Props) {
         empresa={empresa}
         crachaInicial={cracha.trim()}
         aoVoltar={() => { setEtapa(quiosque ? 'cracha' : 'pin'); setErro(''); setPin(''); }}
-        aoIrPrimeiroAcesso={(c) => { setCracha(c); setErro(''); setPin(''); setReset(false); setEtapa('primeiro'); }}
+        aoIrPrimeiroAcesso={(c) => { setCracha(c); setErro(''); setPin(''); setEtapa('primeiro'); }}
       />
     );
   }
@@ -141,8 +209,8 @@ export default function Acesso({ empresa, quiosque, aoEntrar }: Props) {
     return (
       <form onSubmit={criar} className="coluna-gap">
         <div>
-          <h2 style={{ margin: '0 0 4px', fontSize: 20 }}>{reset ? 'Redefinir meu PIN' : 'Primeiro acesso'}</h2>
-          <p className="meta" style={{ margin: 0 }}>{reset ? 'Confirme sua data de nascimento e crie um novo PIN de 4 a 6 números.' : 'Informe sua data de nascimento e crie um PIN de 4 a 6 números. O PIN é pessoal: não compartilhe.'}</p>
+          <h2 style={{ margin: '0 0 4px', fontSize: 20 }}>Primeiro acesso</h2>
+          <p className="meta" style={{ margin: 0 }}>Informe sua data de nascimento e crie um PIN de 4 a 6 números. O PIN é pessoal: não compartilhe.</p>
         </div>
         <div className="fixo">Crachá {cracha}</div>
         <label className="campo">Data de nascimento
@@ -156,20 +224,61 @@ export default function Acesso({ empresa, quiosque, aoEntrar }: Props) {
             <input type="password" inputMode="numeric" autoComplete="new-password" pattern="\d{4,6}" maxLength={6} value={pin2} onChange={(e) => setPin2(e.target.value.replace(/\D/g, ''))} required />
           </label>
         </div>
-        {!reset && (
-          <>
-            <div className="cartao" style={{ maxHeight: 220, overflowY: 'auto' }}>
-              <div className="rotulo">Termo de ciência (LGPD) · versão {empresa.termo_colaborador_versao}</div>
-              <div className="motivo">{empresa.termo_colaborador_texto}</div>
-            </div>
-            <label className="check"><input type="checkbox" checked={aceite} onChange={(e) => setAceite(e.target.checked)} /> Li e concordo com o termo</label>
-          </>
-        )}
+        <div className="cartao" style={{ maxHeight: 220, overflowY: 'auto' }}>
+          <div className="rotulo">Termo de ciência (LGPD) · versão {empresa.termo_colaborador_versao}</div>
+          <div className="motivo">{empresa.termo_colaborador_texto}</div>
+        </div>
+        <label className="check"><input type="checkbox" checked={aceite} onChange={(e) => setAceite(e.target.checked)} /> Li e concordo com o termo</label>
         {erro && <div className="aviso erro" role="alert">{erro}</div>}
         {semCadastro && <button type="button" className="btn contorno" onClick={() => { setErro(''); setSemCadastro(false); setEtapa('cadastro'); }}>Fazer meu cadastro</button>}
-        <button className="btn" disabled={ocupado}>{ocupado ? 'Salvando…' : reset ? 'Redefinir PIN e entrar' : 'Criar PIN e entrar'}</button>
-        <button type="button" className="botao-link" onClick={() => { setEtapa(quiosque ? 'cracha' : 'pin'); setErro(''); setReset(false); }}>Voltar</button>
-        <p className="meta" style={{ margin: 0 }}>A data fica salva no seu cadastro e será pedida se você precisar criar um novo PIN.</p>
+        <button className="btn" disabled={ocupado}>{ocupado ? 'Salvando…' : 'Criar PIN e entrar'}</button>
+        <button type="button" className="botao-link" onClick={voltarInicio}>Voltar</button>
+        <p className="meta" style={{ margin: 0 }}>Se esquecer o PIN depois, dá para redefinir com um código enviado ao seu e-mail cadastrado.</p>
+      </form>
+    );
+  }
+
+  if (etapa === 'redefinir') {
+    return (
+      <form onSubmit={redefinir} className="coluna-gap">
+        <div>
+          <h2 style={{ margin: '0 0 4px', fontSize: 20 }}>Esqueci meu PIN</h2>
+          <p className="meta" style={{ margin: 0 }}>
+            {resetEtapa === 'pedir'
+              ? 'Vamos enviar um código para o e-mail do seu cadastro para confirmar que é você.'
+              : `Enviamos um código para ${resetInfo?.email || 'seu e-mail'}. Ele vale por ${resetInfo?.validadeMin || 15} minutos.`}
+          </p>
+        </div>
+        <div className="fixo">Crachá {cracha}</div>
+
+        {resetEtapa === 'pedir' ? (
+          <>
+            {erro && <div className="aviso erro" role="alert">{erro}</div>}
+            <button type="button" className="btn" disabled={ocupado} onClick={pedirCodigo}>{ocupado ? 'Enviando…' : 'Enviar código por e-mail'}</button>
+            <p className="meta" style={{ margin: 0 }}>Não tem e-mail no cadastro? Procure o RH para redefinir seu PIN.</p>
+          </>
+        ) : (
+          <>
+            <label className="campo">Código recebido por e-mail
+              <input inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" maxLength={6} value={codigo} onChange={(e) => setCodigo(e.target.value.replace(/\D/g, ''))} required />
+            </label>
+            <label className="campo">Data de nascimento
+              <input type="date" value={nasc} onChange={(e) => setNasc(e.target.value)} required />
+            </label>
+            <div className="grade2">
+              <label className="campo">Novo PIN
+                <input type="password" inputMode="numeric" autoComplete="new-password" pattern="\d{4,6}" maxLength={6} value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))} required />
+              </label>
+              <label className="campo">Repita o PIN
+                <input type="password" inputMode="numeric" autoComplete="new-password" pattern="\d{4,6}" maxLength={6} value={pin2} onChange={(e) => setPin2(e.target.value.replace(/\D/g, ''))} required />
+              </label>
+            </div>
+            {erro && <div className="aviso erro" role="alert">{erro}</div>}
+            <button className="btn" disabled={ocupado}>{ocupado ? 'Salvando…' : 'Redefinir PIN e entrar'}</button>
+            <button type="button" className="botao-link" disabled={ocupado} onClick={pedirCodigo}>Reenviar código</button>
+          </>
+        )}
+        <button type="button" className="botao-link" onClick={voltarInicio}>Voltar</button>
       </form>
     );
   }
@@ -232,12 +341,12 @@ export default function Acesso({ empresa, quiosque, aoEntrar }: Props) {
       )}
       {erro && <div className={`aviso ${aguardando ? 'info' : 'erro'}`} role="alert">{erro}</div>}
       {!quiosque && (
-        <button type="button" className="botao-link" onClick={() => { if (!cracha.trim()) return setErro('Digite o crachá primeiro.'); setErro(''); setReset(false); setEtapa('primeiro'); }}>
+        <button type="button" className="botao-link" onClick={() => { if (!cracha.trim()) return setErro('Digite o crachá primeiro.'); setErro(''); setPin(''); setPin2(''); setNasc(''); setEtapa('primeiro'); }}>
           Primeiro acesso / criar PIN
         </button>
       )}
       {!quiosque && (
-        <button type="button" className="botao-link" onClick={() => { if (!cracha.trim()) return setErro('Digite o crachá primeiro.'); setErro(''); setReset(true); setPin(''); setPin2(''); setNasc(''); setEtapa('primeiro'); }}>
+        <button type="button" className="botao-link" onClick={() => { if (!cracha.trim()) return setErro('Digite o crachá primeiro.'); setErro(''); setResetEtapa('pedir'); setResetInfo(null); setEtapa('redefinir'); }}>
           Esqueci meu PIN
         </button>
       )}

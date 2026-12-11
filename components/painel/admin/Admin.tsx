@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../../cliente';
 import Crud, { type Opcoes } from './Crud';
+import PromoverGestor from './PromoverGestor';
 import Configuracoes from './Configuracoes';
 import Importar from './Importar';
 import Integracoes from './Integracoes';
@@ -11,7 +12,7 @@ import type { Contexto } from '../tipos';
 
 const MENU: { grupo: string; itens: { id: string; rotulo: string; soAdmin?: boolean }[] }[] = [
   { grupo: 'Empresa', itens: [{ id: 'config', rotulo: 'Configurações' }, { id: 'unidades', rotulo: 'Unidades' }, { id: 'setores', rotulo: 'Setores' }, { id: 'areas', rotulo: 'Áreas' }, { id: 'turnos', rotulo: 'Turnos' }, { id: 'motivos', rotulo: 'Motivos' }] },
-  { grupo: 'Pessoas', itens: [{ id: 'colaboradores', rotulo: 'Colaboradores' }, { id: 'importar', rotulo: 'Importar planilha' }, { id: 'gestores', rotulo: 'Gestão e acessos' }, { id: 'delegacoes', rotulo: 'Substituições' }] },
+  { grupo: 'Pessoas', itens: [{ id: 'colaboradores', rotulo: 'Colaboradores' }, { id: 'importar', rotulo: 'Importar planilha' }, { id: 'gestores', rotulo: 'Gestão e acessos' }, { id: 'promover', rotulo: 'Promover para gestão' }, { id: 'delegacoes', rotulo: 'Substituições' }] },
   { grupo: 'Fluxo', itens: [{ id: 'regras', rotulo: 'Regras de aprovação' }] },
   { grupo: 'Conformidade', itens: [{ id: 'solicitacoes', rotulo: 'Solicitações LGPD' }, { id: 'auditoria', rotulo: 'Auditoria' }] },
   { grupo: 'Integrações', itens: [{ id: 'integracoes', rotulo: 'Ponto, ERP, webhooks', soAdmin: true }] },
@@ -58,6 +59,7 @@ export default function Admin({ ctx, aoMudarEmpresa }: { ctx: Contexto; aoMudarE
       </nav>
       <div style={{ minWidth: 0 }}>
         {sec === 'config' && <Configuracoes aoMudar={aoMudarEmpresa} />}
+        {sec === 'promover' && <PromoverGestor />}
         {sec === 'importar' && <Importar aoMudar={carregarOpcoes} />}
         {sec === 'integracoes' && <Integracoes opcoes={opcoes} />}
         {sec === 'auditoria' && <Auditoria />}

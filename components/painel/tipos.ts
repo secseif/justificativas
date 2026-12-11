@@ -4,6 +4,7 @@ export type Contexto = {
   precisaMfa: boolean;
   mfaObrigatorio: boolean;
   termoPendente: boolean;
+  senhaProvisoria?: boolean;
   termo: { versao: string; texto: string };
   atuacao: { nome: string; cargo: string; delegado: boolean; amplo: boolean; escopos: { setor: string; setor_id: string; area: string | null; area_id: string | null; turno: string | null }[] }[];
   whatsappDisponivel: boolean;
