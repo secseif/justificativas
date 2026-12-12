@@ -45,6 +45,7 @@ export async function GET(req: Request) {
     },
     motivos: motivos ?? [],
     prazoRetroativoHoras: ctx.empresa.prazo_retroativo_horas,
+    empresaNome: ctx.empresa.nome,
   });
 }
 

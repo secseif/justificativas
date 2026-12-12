@@ -15,7 +15,7 @@ export async function POST(req: Request) {
   if (!/^https:\/\//.test(endpoint) || !keys.p256dh || !keys.auth) return erro('Inscrição inválida.');
   await db
     .from('push_inscricoes')
-    .upsert({ gestor_id: r.ctx.id, endpoint, p256dh: texto(keys.p256dh, 200), auth: texto(keys.auth, 100) }, { onConflict: 'endpoint' });
+    .upsert({ gestor_id: r.ctx.id, colaborador_id: null, endpoint, p256dh: texto(keys.p256dh, 200), auth: texto(keys.auth, 100) }, { onConflict: 'endpoint' });
   return ok();
 }
 
