@@ -7,6 +7,7 @@ import { gerarCsv, minutosPerdidos, nomeArquivo, type LinhaRel } from './relator
 import { agoraNoFuso } from './tempo';
 import { urlApp, type Empresa } from './empresa';
 import { enviarEmailsAgendados } from './fluxo';
+import { enviarPushColab } from './canais';
 import { CARGOS_AMPLOS } from './tipos';
 
 /**
@@ -188,6 +189,29 @@ export async function processarDiaEmpresa(db: Db, e: Empresa, opts: { resumoQual
 }
 
 /** Processa as empresas que ainda não rodaram hoje, até o tempo acabar */
+/** Lembrete único ao colaborador quando a justificativa segue pendente há mais de 12h */
+async function lembrarPendentesColab(db: Db, empresa: Empresa) {
+  const limite = new Date(Date.now() - 12 * 3600 * 1000).toISOString();
+  const { data } = await db
+    .from('justificativas')
+    .select('id, colaborador_id')
+    .eq('empresa_id', empresa.id)
+    .eq('status', 'pendente')
+    .is('lembrete_colab_em', null)
+    .lt('criado_em', limite)
+    .limit(300);
+  if (!data?.length) return;
+  const agora = new Date().toISOString();
+  for (const j of data as { id: string; colaborador_id: string }[]) {
+    await enviarPushColab(db, [j.colaborador_id], {
+      titulo: 'Justificativa ainda não aprovada',
+      corpo: 'Talvez sua liderança ainda não tenha visto. Se precisar, avise a ela.',
+      url: '/',
+    }).catch(() => {});
+    await db.from('justificativas').update({ lembrete_colab_em: agora }).eq('id', j.id);
+  }
+}
+
 export async function continuarRotinaDiaria(db: Db, temTempo: () => boolean, opts: { resumoQualquerHora?: boolean } = {}) {
   const { data: empresas } = await db.from('empresas').select('*').eq('ativo', true).order('rotina_diaria_em', { ascending: true, nullsFirst: true });
   const res = { processadas: 0, faltam: 0, extratos: 0, emails: 0, resumos: 0, ciclo: {} as Record<string, string> };
@@ -198,6 +222,7 @@ export async function continuarRotinaDiaria(db: Db, temTempo: () => boolean, opt
       continue;
     }
     const r = await processarDiaEmpresa(db, e, opts);
+    await lembrarPendentesColab(db, e).catch((x) => console.error('lembrete colab', x));
     res.processadas++;
     res.extratos += r.extratos;
     res.emails += r.emails;

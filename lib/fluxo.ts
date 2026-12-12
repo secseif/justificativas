@@ -14,7 +14,7 @@ import {
 } from './email';
 import { avaliarOrigem, type Local } from './presenca';
 import { bloqueioEscrita } from './piloto';
-import { enviarPush, enviarWhatsapp, enviarTeams } from './canais';
+import { enviarPush, enviarPushColab, enviarWhatsapp, enviarTeams } from './canais';
 import { dispararEvento, justificativaParaIntegracao } from './webhooks';
 import { calcularMinutos } from './minutos';
 import { coerenciaTurno, horariosDoTurno } from './coerencia';
@@ -255,6 +255,10 @@ async function avisarColaborador(db: Db, empresa: Empresa, j: Just, decisao: 'ap
       decisao === 'aprovado' ? 'APROVADA' : 'RECUSADA',
       j.motivo_recusa || '-',
     ]).catch((e) => console.error('wa colab', e));
+  await enviarPushColab(db, [j.colaborador_id], decisao === 'aprovado'
+    ? { titulo: 'Justificativa aprovada', corpo: `${fmtData(j.data)} · enviada ao RH/DP.`, url: '/' }
+    : { titulo: 'Justificativa recusada', corpo: j.motivo_recusa ? `${fmtData(j.data)}: ${j.motivo_recusa}` : fmtData(j.data), url: '/' }
+  ).catch((e) => console.error('push colab', e));
 }
 
 /** Para quem vão os e-mails do RH (oficial, previsto, cancelamento, retificação) */
@@ -855,6 +859,7 @@ export async function criarJustificativa(
   } catch (e) {
     console.error('avisar pendente', e);
   }
+  await enviarPushColab(db, [j.colaborador_id], { titulo: 'Justificativa registrada', corpo: 'Enviada para aprovação da liderança.', url: '/' }).catch((e) => console.error('push colab', e));
   await evento(db, j, 'justificativa.criada');
   await checarRecorrencia(db, empresa, j).catch((e) => console.error('recorrência', e));
   return j;

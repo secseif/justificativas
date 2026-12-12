@@ -15,9 +15,9 @@ function prepararVapid() {
   return (vapidOk = true);
 }
 
-export async function enviarPush(db: Db, gestorIds: string[], msg: { titulo: string; corpo: string; url: string }) {
-  if (!gestorIds.length || !prepararVapid()) return;
-  const { data } = await db.from('push_inscricoes').select('id, endpoint, p256dh, auth').in('gestor_id', gestorIds);
+async function dispararPush(db: Db, coluna: 'gestor_id' | 'colaborador_id', ids: string[], msg: { titulo: string; corpo: string; url: string }) {
+  if (!ids.length || !prepararVapid()) return;
+  const { data } = await db.from('push_inscricoes').select('id, endpoint, p256dh, auth').in(coluna, ids);
   const carga = JSON.stringify(msg);
   await Promise.all(
     (data ?? []).map(async (s) => {
@@ -30,6 +30,15 @@ export async function enviarPush(db: Db, gestorIds: string[], msg: { titulo: str
       }
     })
   );
+}
+
+export function enviarPush(db: Db, gestorIds: string[], msg: { titulo: string; corpo: string; url: string }) {
+  return dispararPush(db, 'gestor_id', gestorIds, msg);
+}
+
+/** Push para o celular do proprio colaborador (app instalado) */
+export function enviarPushColab(db: Db, colaboradorIds: string[], msg: { titulo: string; corpo: string; url: string }) {
+  return dispararPush(db, 'colaborador_id', colaboradorIds, msg);
 }
 
 // ------------------------------------------------------------------
