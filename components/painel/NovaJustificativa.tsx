@@ -10,14 +10,14 @@ import { Formulario, type DadosFormulario } from '@/components/justificativa/For
  * Usa o mesmo formulário do colaborador; o envio vai pela rota /api/gestor/justificativa.
  */
 export default function NovaJustificativa({ aoEnviar }: { aoEnviar?: () => void }) {
-  const [dados, setDados] = useState<DadosFormulario | null>(null);
+  const [dados, setDados] = useState<(DadosFormulario & { empresaNome?: string }) | null>(null);
   const [erro, setErro] = useState('');
   const [carregando, setCarregando] = useState(true);
 
   const carregar = useCallback(async () => {
     setCarregando(true);
     setErro('');
-    const r = await api<DadosFormulario>('/api/gestor/justificativa');
+    const r = await api<DadosFormulario & { empresaNome?: string }>('/api/gestor/justificativa');
     setCarregando(false);
     if (!r.ok) return setErro(r.j.erro || 'Não foi possível carregar.');
     setDados(r.j);
@@ -56,6 +56,7 @@ export default function NovaJustificativa({ aoEnviar }: { aoEnviar?: () => void 
       <Formulario
         eu={dados}
         quiosque={false}
+        empresaNome={dados.empresaNome}
         aoEnviar={() => aoEnviar?.()}
         enviar={(body) => api('/api/gestor/justificativa', { method: 'POST', body })}
         subirAnexo={subirAnexo}

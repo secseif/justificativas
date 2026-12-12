@@ -10,6 +10,9 @@ import {
 import { apiColab, hojeISO, enviarAnexo, baixarArquivo, fotoParaDataUrl, obterLocal, chaveQuiosque, guardarChaveQuiosque, cacheSessao, mesAtualCliente } from '../cliente';
 import Acesso from './Acesso';
 import { Formulario } from '@/components/justificativa/Formulario';
+import { baixarComprovante } from '@/components/justificativa/comprovante';
+import { protocolo } from '@/lib/protocolo';
+import AvisosCelular from './AvisosCelular';
 
 type Eu = {
   ehGestor?: boolean;
@@ -241,11 +244,11 @@ export default function AppColaborador({ empresa, modo }: { empresa: EmpresaPubl
                 {!quiosque && <button className="aba" role="tab" aria-selected={aba === 'suporte'} onClick={() => setAba('suporte')}>Suporte</button>}
               </div>
               {/* as abas ficam montadas: trocar de aba não recarrega nada nem perde o que foi digitado */}
-              {!eu.somenteLeitura && <div hidden={aba !== 'nova'}><Formulario eu={eu} quiosque={quiosque} aoEnviar={() => carregar()} aoFinalizar={quiosque ? sair : undefined} enviar={(body) => apiColab('/api/justificativas', { method: 'POST', token, body })} subirAnexo={(id, f) => enviarAnexo(id, f, token)} /></div>}
+              {!eu.somenteLeitura && <div hidden={aba !== 'nova'}><Formulario eu={eu} quiosque={quiosque} empresaNome={empresa.nome} aoEnviar={() => carregar()} aoFinalizar={quiosque ? sair : undefined} enviar={(body) => apiColab('/api/justificativas', { method: 'POST', token, body })} subirAnexo={(id, f) => enviarAnexo(id, f, token)} /></div>}
               <div hidden={aba !== 'historico'}><Historico eu={eu} token={token} empresa={empresa} quiosque={quiosque} aoMudar={() => carregar()} /></div>
               {!quiosque && (
                 <>
-                  <div hidden={aba !== 'dados'}><Montar quando={aba === 'dados'}><MeusDados eu={eu} /></Montar></div>
+                  <div hidden={aba !== 'dados'}><Montar quando={aba === 'dados'}><MeusDados eu={eu} token={token} /></Montar></div>
                   {/* Suporte só carrega na primeira vez que a aba é aberta */}
                   <div hidden={aba !== 'suporte'}><Montar quando={aba === 'suporte'}><AbaSuporte como="colaborador" token={token} /></Montar></div>
                 </>
@@ -383,6 +386,16 @@ function Historico({ eu, token, empresa, quiosque, aoMudar: recarregarEu }: { eu
     }
   }
 
+  function comprovante(h: Item) {
+    const linhas = linhasJustificativa({
+      hora_chegada: h.hora_chegada, hora_saida: h.hora_saida, hora_retorno: h.hora_retorno, hora_fim: h.hora_fim,
+      tipo: h.tipo, situacao: h.situacao, horario_estimado: h.horario_estimado, data: h.data,
+      categoria: h.categoria, motivo: h.motivo,
+      nome: eu.colaborador.nome, cracha: eu.colaborador.cracha, turno: eu.colaborador.turno, setor: eu.colaborador.setor,
+    });
+    baixarComprovante({ empresaNome: empresa.nome, protocolo: protocolo(h.id), statusLabel: STATUS_LABEL[h.status], registradoEm: h.criado_em, linhas });
+  }
+
   const cartao = (h: Item) => (
         <div className="cartao" key={h.id}>
           <div className="cab-cartao">
@@ -466,6 +479,9 @@ function Historico({ eu, token, empresa, quiosque, aoMudar: recarregarEu }: { eu
               )}
             </div>
           )}
+          <div className="acoes" style={{ marginTop: 2 }}>
+            <button type="button" className="botao-link" onClick={() => comprovante(h)}>Comprovante (PDF)</button>
+          </div>
         </div>
   );
 
@@ -540,7 +556,7 @@ function Historico({ eu, token, empresa, quiosque, aoMudar: recarregarEu }: { eu
 }
 
 // ------------------------------------------------------------------
-function MeusDados({ eu }: { eu: Eu }) {
+function MeusDados({ eu, token }: { eu: Eu; token: string | null }) {
   const [tipo, setTipo] = useState('acesso');
   const [desc, setDesc] = useState('');
   const [msg, setMsg] = useState<{ t: 'ok' | 'erro'; m: string } | null>(null);
@@ -596,6 +612,7 @@ function MeusDados({ eu }: { eu: Eu }) {
         <div className="linha"><div className="k">Crachá</div><div className="v">{eu.colaborador.cracha}</div></div>
         <div className="linha"><div className="k">Setor / turno</div><div className="v">{eu.colaborador.setor}{eu.colaborador.area ? ` › ${eu.colaborador.area}` : ''} · {eu.colaborador.turno}</div></div>
       </div>
+      <AvisosCelular token={token} />
       <button className="btn contorno" onClick={baixar}>Baixar todos os meus dados</button>
       <form className="cartao" onSubmit={solicitar}>
         <div className="rotulo">Solicitação sobre meus dados (LGPD)</div>

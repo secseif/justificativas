@@ -6,6 +6,8 @@ import {
 } from '@/lib/tipos';
 import { hojeISO } from '../cliente';
 import { coerenciaTurno, horariosDoTurno, type Incoerencia, type Sugestao, type TurnoRef } from '@/lib/coerencia';
+import { baixarComprovante } from './comprovante';
+import { protocolo } from '@/lib/protocolo';
 
 /** Só o que o formulário precisa da pessoa (vale para colaborador e para gestor com crachá) */
 export type DadosFormulario = {
@@ -33,13 +35,14 @@ function Check() {
  * Formulário de nova justificativa, compartilhado pelo app do colaborador e pelo painel da gestão.
  * `enviar` e `subirAnexo` abstraem a autenticação (token de colaborador x sessão do gestor).
  */
-export function Formulario({ eu, quiosque, aoEnviar, aoFinalizar, enviar, subirAnexo }: {
+export function Formulario({ eu, quiosque, aoEnviar, aoFinalizar, enviar, subirAnexo, empresaNome }: {
   eu: DadosFormulario;
   quiosque: boolean;
   aoEnviar: () => void;
   aoFinalizar?: () => void;
   enviar: EnviarJustificativa;
   subirAnexo: SubirAnexo;
+  empresaNome?: string;
 }) {
   const [grupo, setGrupo] = useState<GrupoId | null>(null);
   const [situacao, setSituacao] = useState<string | null>(null);
@@ -53,7 +56,7 @@ export function Formulario({ eu, quiosque, aoEnviar, aoFinalizar, enviar, subirA
   const [arquivos, setArquivos] = useState<File[]>([]);
   const [erro, setErro] = useState('');
   const [enviando, setEnviando] = useState(false);
-  const [feito, setFeito] = useState<{ modalidade: string; niveis: number; anexoErro?: string; exige: boolean; enviados: number } | null>(null);
+  const [feito, setFeito] = useState<{ id: string; modalidade: string; niveis: number; anexoErro?: string; exige: boolean; enviados: number } | null>(null);
   const [confirmaFora, setConfirmaFora] = useState(false);
   const [avisoServidor, setAvisoServidor] = useState<Incoerencia | null>(null);
   const avisoRef = useRef<HTMLDivElement>(null);
@@ -161,7 +164,7 @@ export function Formulario({ eu, quiosque, aoEnviar, aoFinalizar, enviar, subirA
       }
     }
     setEnviando(false);
-    setFeito({ modalidade: feitoJ.modalidade, niveis: feitoJ.niveis, anexoErro, exige: feitoJ.exige_anexo, enviados });
+    setFeito({ id: feitoJ.id, modalidade: feitoJ.modalidade, niveis: feitoJ.niveis, anexoErro, exige: feitoJ.exige_anexo, enviados });
     window.scrollTo(0, 0);
     aoEnviar();
   }
@@ -187,6 +190,13 @@ export function Formulario({ eu, quiosque, aoEnviar, aoFinalizar, enviar, subirA
     }
   }, [feito, aoFinalizar]);
 
+  function baixarEstaJust() {
+    if (!feito || !tipo || !empresaNome) return;
+    const horasC = esquecimento && naoLembra ? { ...horas, ...Object.fromEntries(campos.map((c) => [c, doTurno[c] ?? ''])) } : horas;
+    const linhas = linhasJustificativa({ ...horasC, tipo, situacao, horario_estimado: esquecimento && naoLembra, data, categoria, motivo, nome: eu.colaborador.nome, cracha: eu.colaborador.cracha, turno: eu.colaborador.turno, setor: eu.colaborador.setor }) as [string, string][];
+    baixarComprovante({ empresaNome, protocolo: protocolo(feito.id), statusLabel: 'Aguardando aprovação', registradoEm: new Date().toISOString(), linhas });
+  }
+
   if (feito && tipo) {
     const horasFeito = esquecimento && naoLembra ? { ...horas, ...Object.fromEntries(campos.map((c) => [c, doTurno[c] ?? ''])) } : horas;
     return (
@@ -209,6 +219,7 @@ export function Formulario({ eu, quiosque, aoEnviar, aoFinalizar, enviar, subirA
           <div className="aviso alerta">Este motivo pede comprovante. Anexe a foto do documento pelo Histórico assim que tiver.</div>
         )}
         <div className="aviso info">A liderança foi avisada. O resultado aparece aqui{quiosque ? '' : ' e por e-mail, se cadastrado'}.</div>
+        {empresaNome && <button type="button" className="btn contorno" onClick={baixarEstaJust}>Baixar comprovante (PDF)</button>}
         {aoFinalizar ? (
           <button className="btn" onClick={aoFinalizar}>Finalizar</button>
         ) : (
