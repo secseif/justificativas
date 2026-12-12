@@ -217,6 +217,7 @@ create table if not exists public.justificativas (
   exige_anexo            boolean not null default false,
   modalidade             text not null check (modalidade in ('antecipada','retroativa')),
   canal                  text not null default 'web' check (canal in ('web','quiosque','api')),
+  lembrete_colab_em      timestamptz,
   status                 text not null default 'pendente'
                            check (status in ('pendente','aprovado','recusado','cancelado')),
   nivel_atual            int not null default 1,
@@ -273,13 +274,16 @@ create index if not exists anexos_just_idx on public.anexos (justificativa_id);
 -- Notificações push (celular/navegador dos gestores)
 -- ---------------------------------------------------------------------
 create table if not exists public.push_inscricoes (
-  id         uuid primary key default gen_random_uuid(),
-  gestor_id  uuid not null references public.gestores(id) on delete cascade,
-  endpoint   text not null unique,
-  p256dh     text not null,
-  auth       text not null,
-  criado_em  timestamptz not null default now()
+  id             uuid primary key default gen_random_uuid(),
+  gestor_id      uuid references public.gestores(id) on delete cascade,
+  colaborador_id uuid references public.colaboradores(id) on delete cascade,
+  endpoint       text not null unique,
+  p256dh         text not null,
+  auth           text not null,
+  criado_em      timestamptz not null default now(),
+  check ((gestor_id is not null) <> (colaborador_id is not null))
 );
+create index if not exists push_colab_idx on public.push_inscricoes (colaborador_id);
 
 -- ---------------------------------------------------------------------
 -- Auditoria (somente inclusão — não pode ser alterada)
