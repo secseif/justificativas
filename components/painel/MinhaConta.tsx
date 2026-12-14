@@ -3,9 +3,10 @@
 import { useEffect, useState } from 'react';
 import { supabaseBrowser } from '@/lib/supabase-browser';
 import { CARGOS, fmtData } from '@/lib/tipos';
-import { api, hojeISO } from '../cliente';
+import { api, hojeISO, fotoParaDataUrl } from '../cliente';
 import Modal from '../Modal';
 import { CadastrarMfa } from './Mfa';
+import { Avatar } from './Avatar';
 import type { Contexto } from './tipos';
 
 function chaveUint8(base64: string) {
@@ -26,6 +27,31 @@ export default function MinhaConta({ ctx, aoMudar }: { ctx: Contexto; aoMudar: (
   const [dels, setDels] = useState<{ minhas: Del[]; substituo: Del[]; colegas: { id: string; nome: string; cargo: string }[] } | null>(null);
   const [nova, setNova] = useState({ substituto_id: '', inicio: hojeISO(), fim: hojeISO(7), motivo: '' });
   const [senha, setSenha] = useState('');
+  const [salvandoFoto, setSalvandoFoto] = useState(false);
+
+  async function trocarFoto(f?: File | null) {
+    if (!f) return;
+    setMsg(null);
+    setSalvandoFoto(true);
+    try {
+      const dataUrl = await fotoParaDataUrl(f, 256);
+      const r = await api('/api/gestor', { method: 'PATCH', body: { foto_url: dataUrl } });
+      if (!r.ok) throw new Error(r.j.erro || 'Erro ao salvar.');
+      setMsg({ t: 'ok', m: 'Foto atualizada.' });
+      aoMudar();
+    } catch (e) {
+      setMsg({ t: 'erro', m: (e as Error).message || 'Não foi possível salvar a foto.' });
+    } finally {
+      setSalvandoFoto(false);
+    }
+  }
+  async function removerFoto() {
+    const r = await api('/api/gestor', { method: 'PATCH', body: { foto_url: null } });
+    if (r.ok) {
+      setMsg({ t: 'ok', m: 'Foto removida.' });
+      aoMudar();
+    }
+  }
 
   async function carregarFatores() {
     const { data } = await sb.auth.mfa.listFactors();
@@ -100,6 +126,28 @@ export default function MinhaConta({ ctx, aoMudar }: { ctx: Contexto; aoMudar: (
   return (
     <div className="grade-rel">
       {msg && <div className={`aviso ${msg.t === 'ok' ? 'ok' : 'erro'} painel-sec largo`} role="status" style={{ padding: '10px 12px' }}>{msg.m}</div>}
+
+      <section className="painel-sec">
+        <h2>Meu perfil</h2>
+        <div style={{ display: 'flex', gap: 14, alignItems: 'center' }}>
+          <Avatar foto={ctx.gestor.foto_url} nome={ctx.gestor.nome} tamanho={64} />
+          <div style={{ minWidth: 0 }}>
+            <strong>{ctx.gestor.nome}</strong>
+            <br />
+            <span className="meta">{CARGOS[ctx.gestor.cargo] ?? ctx.gestor.cargo}</span>
+            <br />
+            <span className="meta" style={{ wordBreak: 'break-all' }}>{ctx.gestor.email}</span>
+          </div>
+        </div>
+        <div className="acoes" style={{ marginTop: 10, gap: 8 }}>
+          <label className="btn pequeno" style={{ cursor: 'pointer' }}>
+            {salvandoFoto ? 'Enviando…' : ctx.gestor.foto_url ? 'Trocar foto' : 'Adicionar foto'}
+            <input type="file" accept="image/*" hidden disabled={salvandoFoto} onChange={(e) => trocarFoto(e.target.files?.[0])} />
+          </label>
+          {ctx.gestor.foto_url && <button className="btn pequeno perigo" onClick={removerFoto}>Remover</button>}
+        </div>
+        <p className="meta">Seu nome, cargo e e-mail de acesso são definidos pela empresa. Para corrigir, fale com o administrador.</p>
+      </section>
 
       <section className="painel-sec">
         <h2>Minha área</h2>

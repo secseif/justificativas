@@ -1,5 +1,5 @@
 export type Contexto = {
-  gestor: { id: string; nome: string; email: string; cargo: string; cracha?: string | null; notif_email: boolean; notif_push: boolean; notif_whatsapp: boolean; resumo_diario?: boolean; telefone: string | null };
+  gestor: { id: string; nome: string; email: string; cargo: string; cracha?: string | null; foto_url?: string | null; notif_email: boolean; notif_push: boolean; notif_whatsapp: boolean; resumo_diario?: boolean; telefone: string | null };
   empresa: { id: string; nome: string; slug: string; logo_url: string | null; cor_primaria: string; custo_hora: number; recorrencia_qtd: number; recorrencia_dias: number; lider_ve_anexos: boolean; recusa_ao_dp?: boolean; expediente?: { fuso: string; email_horario_inicio: string | null; email_horario_fim: string | null; email_dias: number[] | null } };
   precisaMfa: boolean;
   mfaObrigatorio: boolean;

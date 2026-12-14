@@ -157,14 +157,26 @@ export async function fotoParaDataUrl(f: File, lado = 512): Promise<string> {
 }
 
 /**
- * Cache da sessão do navegador (some ao fechar o app): mostra na hora o que já foi carregado
- * e atualiza em segundo plano. Nunca usado no quiosque (aparelho compartilhado).
+ * Cache local do aparelho: mostra na hora o que já foi carregado (inclusive depois de
+ * fechar e reabrir o app instalado) e confere em segundo plano. Guarda só os dados do
+ * próprio usuário e é apagado ao sair. Nunca usado no quiosque (aparelho compartilhado).
  */
 const PREFIXO_CACHE = 'sj_c:';
+const guarda = (): Storage | null => {
+  try {
+    return window.localStorage;
+  } catch {
+    try {
+      return window.sessionStorage;
+    } catch {
+      return null;
+    }
+  }
+};
 export const cacheSessao = {
   ler<T>(chave: string): T | null {
     try {
-      const v = sessionStorage.getItem(PREFIXO_CACHE + chave);
+      const v = guarda()?.getItem(PREFIXO_CACHE + chave);
       return v ? (JSON.parse(v) as T) : null;
     } catch {
       return null;
@@ -172,13 +184,15 @@ export const cacheSessao = {
   },
   gravar(chave: string, valor: unknown) {
     try {
-      sessionStorage.setItem(PREFIXO_CACHE + chave, JSON.stringify(valor));
+      guarda()?.setItem(PREFIXO_CACHE + chave, JSON.stringify(valor));
     } catch {}
   },
   /** apaga as chaves que começam com `prefixo` (tudo, se vazio) */
   limpar(prefixo = '') {
     try {
-      for (const k of Object.keys(sessionStorage)) if (k.startsWith(PREFIXO_CACHE + prefixo)) sessionStorage.removeItem(k);
+      const g = guarda();
+      if (!g) return;
+      for (const k of Object.keys(g)) if (k.startsWith(PREFIXO_CACHE + prefixo)) g.removeItem(k);
     } catch {}
   },
 };

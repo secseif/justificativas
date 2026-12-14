@@ -9,6 +9,8 @@ import {
 } from '@/lib/tipos';
 import { apiColab, hojeISO, enviarAnexo, baixarArquivo, fotoParaDataUrl, obterLocal, chaveQuiosque, guardarChaveQuiosque, cacheSessao, mesAtualCliente } from '../cliente';
 import Acesso from './Acesso';
+import { EntradaPreferida } from '@/components/EntradaPreferida';
+import { lembrarEntrada } from '@/lib/entrada';
 import { Formulario } from '@/components/justificativa/Formulario';
 import { baixarComprovante } from '@/components/justificativa/comprovante';
 import { protocolo } from '@/lib/protocolo';
@@ -140,9 +142,13 @@ export default function AppColaborador({ empresa, modo }: { empresa: EmpresaPubl
       }
       carregar(null);
     }
-    if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Colaborador autenticado neste aparelho: o app instalado passa a abrir pelo crachá
+  useEffect(() => {
+    if (!quiosque && eu) lembrarEntrada('colaborador');
+  }, [quiosque, eu]);
 
   const sair = useCallback(async () => {
     cacheSessao.limpar();
@@ -186,6 +192,7 @@ export default function AppColaborador({ empresa, modo }: { empresa: EmpresaPubl
 
   return (
     <div style={estilo} className={quiosque ? 'quiosque' : undefined}>
+      {!quiosque && <EntradaPreferida />}
       <header className="topo">
         <div className="topo-in" style={quiosque ? { maxWidth: 640 } : undefined}>
           <div className="topo-marca">
