@@ -21,7 +21,7 @@ export async function GET(req: Request) {
   after(() => enviarEmailsAgendados(db, ctx.empresa, 20).then(() => undefined, (e) => console.error('agendados', e)));
   const { data: prefs } = await db
     .from('gestores')
-    .select('notif_email, notif_push, notif_whatsapp, resumo_diario, telefone, senha_provisoria')
+    .select('notif_email, notif_push, notif_whatsapp, resumo_diario, telefone, senha_provisoria, foto_url')
     .eq('id', ctx.id)
     .single();
   const setorIds = [...new Set(ctx.pessoas.flatMap((p) => p.escopos.map((e) => e.setor_id)))];
@@ -77,6 +77,15 @@ export async function PATCH(req: Request) {
   const b = await corpoJson(req);
   const mud: Record<string, unknown> = {};
   for (const k of ['notif_email', 'notif_push', 'notif_whatsapp', 'resumo_diario']) if (typeof b[k] === 'boolean') mud[k] = b[k];
+  if (b.foto_url !== undefined) {
+    if (b.foto_url === null || b.foto_url === '') mud.foto_url = null;
+    else {
+      const s = String(b.foto_url);
+      if (!/^data:image\/(jpe?g|png|webp);base64,/.test(s)) return erro('Imagem inválida.');
+      if (s.length > 400000) return erro('Imagem muito grande. Tente outra foto.');
+      mud.foto_url = s;
+    }
+  }
   if (b.telefone !== undefined) {
     const tel = texto(b.telefone, 20).replace(/\D/g, '');
     if (tel && tel.length < 12) return erro('Telefone com DDI e DDD, ex.: 5565999999999.');

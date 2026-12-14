@@ -5,6 +5,7 @@ import { empresaPorDominio, empresaPublica } from '@/lib/empresa';
 import { temCercaConfigurada } from '@/lib/presenca';
 import AppColaborador from '@/components/colaborador/AppColaborador';
 import { EntrarColaborador } from '@/components/EntrarColaborador';
+import { EntradaPreferida } from '@/components/EntradaPreferida';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Entrar · Justificativas Digitais', robots: { index: false, follow: false } };
@@ -30,6 +31,7 @@ export default async function Login() {
   const padrao = (process.env.NEXT_PUBLIC_EMPRESA_PADRAO || '').trim() || null;
   return (
     <>
+      <EntradaPreferida />
       <header className="topo">
         <div className="topo-in" style={{ alignItems: 'center' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>

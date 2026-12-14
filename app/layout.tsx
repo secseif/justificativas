@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
 import { CapturaErros } from '@/components/CapturaErros';
+import { AtualizadorApp } from '@/components/AtualizadorApp';
 
 export const metadata: Metadata = {
   title: 'Justificativas',
@@ -28,6 +29,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body>
         <CapturaErros />
+        <AtualizadorApp />
         {children}
       </body>
     </html>

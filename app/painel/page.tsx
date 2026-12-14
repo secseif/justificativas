@@ -9,7 +9,8 @@ import { useSearchParams } from 'next/navigation';
 import type { Session } from '@supabase/supabase-js';
 import { supabaseBrowser } from '@/lib/supabase-browser';
 import { CARGOS, CARGOS_APROVAM, CARGOS_ADMIN } from '@/lib/tipos';
-import { api } from '@/components/cliente';
+import { api, cacheSessao } from '@/components/cliente';
+import { lembrarEntrada } from '@/lib/entrada';
 import { Login, Termo } from '@/components/painel/Entrada';
 import { CadastrarMfa, DesafioMfa } from '@/components/painel/Mfa';
 import Pendentes from '@/components/painel/Pendentes';
@@ -20,6 +21,7 @@ import Alertas from '@/components/painel/Alertas';
 import MinhaConta from '@/components/painel/MinhaConta';
 import NovaJustificativa from '@/components/painel/NovaJustificativa';
 import Admin from '@/components/painel/admin/Admin';
+import { Avatar } from '@/components/painel/Avatar';
 import type { Contexto, Opcao } from '@/components/painel/tipos';
 
 type Aba = 'nova' | 'pendentes' | 'historico' | 'relatorios' | 'visao' | 'alertas' | 'admin' | 'suporte' | 'conta';
@@ -92,12 +94,14 @@ function Painel() {
   const registrado = useRef(false);
 
   useEffect(() => {
+    // pinta a cor da marca na hora, com o que ficou guardado da última vez (abre sem flash branco)
+    const m = cacheSessao.ler<{ cor: string }>('marca');
+    if (m?.cor) document.documentElement.style.setProperty('--marca', m.cor);
     sb.auth.getSession().then(({ data }) => setSessao(data.session));
     const { data: sub } = sb.auth.onAuthStateChange((ev, s) => {
       setSessao(s);
       if (ev === 'SIGNED_IN') registrado.current = false;
     });
-    if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
     return () => sub.subscription.unsubscribe();
   }, [sb]);
 
@@ -117,6 +121,10 @@ function Painel() {
     registrarVisita(c.gestor.id);
     setCtx(c);
     document.documentElement.style.setProperty('--marca', c.empresa.cor_primaria);
+    // app instalado deste gestor passa a abrir direto no login da gestão
+    lembrarEntrada('gestao');
+    // guarda a marca para a próxima abertura já pintar com a cor certa (sem flash)
+    cacheSessao.gravar('marca', { cor: c.empresa.cor_primaria, nome: c.empresa.nome });
     if (!registrado.current) {
       registrado.current = true;
       api('/api/gestor', { method: 'POST', body: { acao: 'acesso', metodo: sessao?.user.app_metadata?.provider ?? 'email' } });
@@ -211,8 +219,8 @@ function Principal({ ctx, recarregar, sair, abaInicial, como }: { ctx: Contexto;
     { id: 'conta', rotulo: 'Minha conta' },
   ];
   const [aba, setAba] = useState<Aba>(abaInicial && abas.some((a) => a.id === abaInicial) ? abaInicial : abas[0].id);
-  const [setores, setSetores] = useState<Opcao[]>([]);
-  const [turnos, setTurnos] = useState<Opcao[]>([]);
+  const [setores, setSetores] = useState<Opcao[]>(() => cacheSessao.ler<Opcao[]>('setores') ?? []);
+  const [turnos, setTurnos] = useState<Opcao[]>(() => cacheSessao.ler<Opcao[]>('turnos') ?? []);
   const [pendentes, setPendentes] = useState(0);
   const [versao, setVersao] = useState(0);
   const [colabRel, setColabRel] = useState<{ id: string; nome: string } | null>(null);
@@ -223,8 +231,8 @@ function Principal({ ctx, recarregar, sair, abaInicial, como }: { ctx: Contexto;
   }, []);
 
   useEffect(() => {
-    sb.from('setores').select('id, nome').eq('ativo', true).order('nome').then(({ data }) => setSetores((data ?? []) as Opcao[]));
-    sb.from('turnos').select('id, nome').eq('ativo', true).order('nome').then(({ data }) => setTurnos((data ?? []) as Opcao[]));
+    sb.from('setores').select('id, nome').eq('ativo', true).order('nome').then(({ data }) => { const o = (data ?? []) as Opcao[]; setSetores(o); cacheSessao.gravar('setores', o); });
+    sb.from('turnos').select('id, nome').eq('ativo', true).order('nome').then(({ data }) => { const o = (data ?? []) as Opcao[]; setTurnos(o); cacheSessao.gravar('turnos', o); });
   }, [sb]);
 
   // Contador de pendências em tempo real
@@ -255,7 +263,7 @@ function Principal({ ctx, recarregar, sair, abaInicial, como }: { ctx: Contexto;
 
   return (
     <>
-      <Topo ctx={ctx} direita={<span style={{ display: 'inline-flex', alignItems: 'center' }}><RelatarProblema como="gestao" />{sair}</span>} />
+      <Topo ctx={ctx} direita={<span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}><button onClick={() => setAba('conta')} title="Minha conta" aria-label="Minha conta" style={{ border: 'none', background: 'none', padding: 0, cursor: 'pointer', lineHeight: 0 }}><Avatar foto={ctx.gestor.foto_url} nome={ctx.gestor.nome} tamanho={34} /></button><RelatarProblema como="gestao" />{sair}</span>} />
       <main className="conteudo largo">
         {ctx.ciclo?.somenteLeitura && (
           <div className="aviso erro">
