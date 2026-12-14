@@ -11,20 +11,24 @@ import ConfirmarDia from './ConfirmarDia';
 import { SELECT_JUST, cargosDaEtapa, type Contexto, type Just, type Opcao } from './tipos';
 import { camposDe, rotuloCampo, fmtHora, fmtData, nomeOcorrencia } from '@/lib/tipos';
 import { marcarTocado } from './visto';
+import { memoria } from './memoria';
+
+type CachePend = { itens: Just[]; aConfirmar: Just[]; proximos: Just[] };
 
 const precisaConfirmarHorario = (j: Just) => !!j.horario_estimado && !j.horario_confirmado_por;
 
 export default function Pendentes({ ctx, setores, versao, aoVerHistorico }: { ctx: Contexto; setores: Opcao[]; versao: number; aoVerHistorico?: (id: string) => void }) {
   const sb = supabaseBrowser();
-  const [itens, setItens] = useState<Just[]>([]);
+  const emCache = memoria.ler<CachePend>('pendentes');
+  const [itens, setItens] = useState<Just[]>(emCache?.itens ?? []);
   const [setor, setSetor] = useState('');
   const [so, setSo] = useState<'meus' | 'todos'>('meus');
   const [ocupado, setOcupado] = useState<string | null>(null);
   const [recusando, setRecusando] = useState<Just | null>(null);
   const [msg, setMsg] = useState<{ tipo: 'info' | 'erro' | 'alerta' | 'ok'; texto: string; id?: string } | null>(null);
-  const [proximos, setProximos] = useState<Just[]>([]);
-  const [carregando, setCarregando] = useState(true);
-  const [aConfirmar, setAConfirmar] = useState<Just[]>([]);
+  const [proximos, setProximos] = useState<Just[]>(emCache?.proximos ?? []);
+  const [carregando, setCarregando] = useState(!emCache);
+  const [aConfirmar, setAConfirmar] = useState<Just[]>(emCache?.aConfirmar ?? []);
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [recusandoLote, setRecusandoLote] = useState(false);
   const [ocupadoLote, setOcupadoLote] = useState(false);
@@ -55,8 +59,11 @@ export default function Pendentes({ ctx, setores, versao, aoVerHistorico }: { ct
       .gt('pergunta_em', agoraIso).order('pergunta_em', { ascending: true }).limit(100);
     if (setor) q3 = q3.eq('setor_id', setor);
     const [{ data: d2 }, { data: d3 }] = await Promise.all([q2, q3]);
-    setAConfirmar((d2 ?? []) as unknown as Just[]);
-    setProximos((d3 ?? []) as unknown as Just[]);
+    const conf = (d2 ?? []) as unknown as Just[];
+    const prox = (d3 ?? []) as unknown as Just[];
+    setAConfirmar(conf);
+    setProximos(prox);
+    if (!setor) memoria.gravar('pendentes', { itens: lista, aConfirmar: conf, proximos: prox } satisfies CachePend);
     setCarregando(false);
   }, [sb, setor]);
 

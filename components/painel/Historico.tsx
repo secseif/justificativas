@@ -8,6 +8,7 @@ import CartaoJust from './CartaoJust';
 import { marcarTocado } from './visto';
 import ConfirmarDia, { gestaoPodeConfirmar } from './ConfirmarDia';
 import { SELECT_JUST, cargosDaEtapa, type Contexto, type Just, type Opcao } from './tipos';
+import { memoria } from './memoria';
 
 const POR_PAGINA = 30;
 
@@ -47,7 +48,7 @@ export default function Historico({ setores, ctx, destacar }: { setores: Opcao[]
   const possoAgir = (j: Just) => j.status === 'pendente' && cargosDaEtapa(j).some((c) => meusCargos.includes(c));
   const [chip, setChip] = useState<Chip>('todas');
   const [ordem, setOrdem] = useState<Ordem>('mov');
-  const [contagem, setContagem] = useState<Partial<Record<Chip, number>>>({});
+  const [contagem, setContagem] = useState<Partial<Record<Chip, number>>>(() => memoria.ler<Partial<Record<Chip, number>>>('historico:contagem') ?? {});
   const sb = supabaseBrowser();
   const [de, setDe] = useState(hojeISO(-30));
   const [ate, setAte] = useState(hojeISO(60));
@@ -55,7 +56,7 @@ export default function Historico({ setores, ctx, destacar }: { setores: Opcao[]
   const [tipo, setTipo] = useState('');
   const [busca, setBusca] = useState('');
   const [aplicada, setAplicada] = useState('');
-  const [itens, setItens] = useState<Just[]>([]);
+  const [itens, setItens] = useState<Just[]>(() => memoria.ler<Just[]>('historico:itens') ?? []);
   const [fim, setFim] = useState(false);
   const [carregando, setCarregando] = useState(false);
   const [msg, setMsg] = useState('');
@@ -85,7 +86,7 @@ export default function Historico({ setores, ctx, destacar }: { setores: Opcao[]
         Promise.all(CHIPS.map(async (c) => {
           const { count } = await aplicarChip(base(sb.from('justificativas').select('id', { count: 'exact', head: true })), c.id);
           return [c.id, count ?? 0] as const;
-        })).then((xs) => setContagem(Object.fromEntries(xs)));
+        })).then((xs) => { const cg = Object.fromEntries(xs); setContagem(cg); memoria.gravar('historico:contagem', cg); });
       }
       const { data, error } = await q;
       if (error) {
@@ -94,6 +95,7 @@ export default function Historico({ setores, ctx, destacar }: { setores: Opcao[]
       }
       const lista = (data ?? []) as unknown as Just[];
       setItens((prev) => (offset === 0 ? lista : [...prev, ...lista]));
+      if (offset === 0) memoria.gravar('historico:itens', lista);
       setFim(lista.length < POR_PAGINA);
       setCarregando(false);
     },
