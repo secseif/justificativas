@@ -1,10 +1,16 @@
-/* Service worker: instalação como app, página offline e notificações push */
-const CACHE = 'justificativas-v2';
+/* Service worker: instalação como app, página offline, atualização com aviso e notificações push */
+const CACHE = 'justificativas-v3';
 const OFFLINE = '/offline.html';
 
 self.addEventListener('install', (e) => {
+  // Guarda o essencial para abrir offline. NÃO chama skipWaiting de propósito:
+  // quando houver uma atualização, ela fica "esperando" e o app mostra o botão "Atualizar".
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll([OFFLINE, '/icons/192.png'])));
-  self.skipWaiting();
+});
+
+// O app pede para a nova versão assumir quando a pessoa toca em "Atualizar"
+self.addEventListener('message', (e) => {
+  if (e.data === 'SKIP_WAITING' || (e.data && e.data.type === 'SKIP_WAITING')) self.skipWaiting();
 });
 
 self.addEventListener('activate', (e) => {
