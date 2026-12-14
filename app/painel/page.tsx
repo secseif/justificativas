@@ -11,6 +11,7 @@ import { supabaseBrowser } from '@/lib/supabase-browser';
 import { CARGOS, CARGOS_APROVAM, CARGOS_ADMIN } from '@/lib/tipos';
 import { api, cacheSessao } from '@/components/cliente';
 import { lembrarEntrada } from '@/lib/entrada';
+import { memoria } from '@/components/painel/memoria';
 import { Login, Termo } from '@/components/painel/Entrada';
 import { CadastrarMfa, DesafioMfa } from '@/components/painel/Mfa';
 import Pendentes from '@/components/painel/Pendentes';
@@ -137,7 +138,7 @@ function Painel() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessao?.access_token]);
 
-  const sair = <button className="botao-link" onClick={() => sb.auth.signOut()}>Sair</button>;
+  const sair = <button className="botao-link" onClick={() => { memoria.limpar(); cacheSessao.limpar(); sb.auth.signOut(); }}>Sair</button>;
 
   if (sessao === undefined) return null;
   if (!sessao)
@@ -263,7 +264,14 @@ function Principal({ ctx, recarregar, sair, abaInicial, como }: { ctx: Contexto;
 
   return (
     <>
-      <Topo ctx={ctx} direita={<span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}><button onClick={() => setAba('conta')} title="Minha conta" aria-label="Minha conta" style={{ border: 'none', background: 'none', padding: 0, cursor: 'pointer', lineHeight: 0 }}><Avatar foto={ctx.gestor.foto_url} nome={ctx.gestor.nome} tamanho={34} /></button><RelatarProblema como="gestao" />{sair}</span>} />
+      <Topo ctx={ctx} direita={
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+          <button onClick={() => setAba('conta')} title="Minha conta" aria-label="Minha conta" style={{ border: 'none', background: 'none', padding: 0, cursor: 'pointer', lineHeight: 0, borderRadius: '50%', boxShadow: '0 0 0 2px rgba(255,255,255,.3)' }}>
+            <Avatar foto={ctx.gestor.foto_url} nome={ctx.gestor.nome} tamanho={42} />
+          </button>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}><RelatarProblema como="gestao" />{sair}</span>
+        </div>
+      } />
       <main className="conteudo largo">
         {ctx.ciclo?.somenteLeitura && (
           <div className="aviso erro">
@@ -279,7 +287,7 @@ function Principal({ ctx, recarregar, sair, abaInicial, como }: { ctx: Contexto;
         {como && ctx.gestor.cracha !== como && (
           <div className="aviso alerta">
             <strong>Atenção: você está no painel como {ctx.gestor.nome}.</strong> Você veio do app do colaborador com o crachá {como}, que não é o deste login (o navegador já estava conectado com ele).{' '}
-            <button className="botao-link" onClick={async () => { await sb.auth.signOut(); window.location.href = '/painel'; }}>Trocar de usuário</button>
+            <button className="botao-link" onClick={async () => { memoria.limpar(); cacheSessao.limpar(); await sb.auth.signOut(); window.location.href = '/painel'; }}>Trocar de usuário</button>
           </div>
         )}
         {ctx.atuacao.some((a) => a.delegado) && (
