@@ -7,7 +7,7 @@ export default function manifest(): MetadataRoute.Manifest {
     description: 'Saídas, atrasos, intervalos e faltas',
     start_url: '/',
     display: 'standalone',
-    background_color: '#F3F1EC',
+    background_color: '#16191D',
     theme_color: '#16191D',
     lang: 'pt-BR',
     icons: [
