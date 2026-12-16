@@ -15,6 +15,7 @@ import {
 import { avaliarOrigem, type Local } from './presenca';
 import { bloqueioEscrita } from './piloto';
 import { enviarPush, enviarPushColab, enviarWhatsapp, enviarTeams } from './canais';
+import { notificarGestores, notificarColaborador } from './notificacoes';
 import { dispararEvento, justificativaParaIntegracao } from './webhooks';
 import { calcularMinutos } from './minutos';
 import { coerenciaTurno, horariosDoTurno } from './coerencia';
@@ -227,6 +228,14 @@ export async function avisarPendente(db: Db, empresa: Empresa, j: Just, escalado
     { titulo: escalado ? 'Justificativa atrasada' : 'Nova justificativa', corpo: `${j.colaborador_nome} · ${tipo} · ${fmtData(j.data)}`, url: '/painel' },
     { modelo: process.env.WHATSAPP_MODELO_PENDENTE, params: [j.colaborador_nome, tipo, fmtData(j.data), link] }
   );
+  await notificarGestores(db, dest.map((d) => d.id), {
+    empresaId: empresa.id,
+    tipo: escalado ? 'atrasada' : 'pendente',
+    titulo: escalado ? 'Justificativa atrasada' : 'Nova justificativa para aprovar',
+    corpo: `${j.colaborador_nome} · ${tipo} · ${fmtData(j.data)}`,
+    url: '/painel',
+    justificativaId: j.id,
+  });
   await enviarTeams(
     setor?.teams_webhook_url || empresa.teams_webhook_url,
     `${escalado ? 'Atrasada: ' : ''}justificativa aguardando aprovação`,
@@ -255,10 +264,11 @@ async function avisarColaborador(db: Db, empresa: Empresa, j: Just, decisao: 'ap
       decisao === 'aprovado' ? 'APROVADA' : 'RECUSADA',
       j.motivo_recusa || '-',
     ]).catch((e) => console.error('wa colab', e));
-  await enviarPushColab(db, [j.colaborador_id], decisao === 'aprovado'
+  const avisoColab = decisao === 'aprovado'
     ? { titulo: 'Justificativa aprovada', corpo: `${fmtData(j.data)} · enviada ao RH/DP.`, url: '/' }
-    : { titulo: 'Justificativa recusada', corpo: j.motivo_recusa ? `${fmtData(j.data)}: ${j.motivo_recusa}` : fmtData(j.data), url: '/' }
-  ).catch((e) => console.error('push colab', e));
+    : { titulo: 'Justificativa recusada', corpo: j.motivo_recusa ? `${fmtData(j.data)}: ${j.motivo_recusa}` : fmtData(j.data), url: '/' };
+  await enviarPushColab(db, [j.colaborador_id], avisoColab).catch((e) => console.error('push colab', e));
+  await notificarColaborador(db, j.colaborador_id, { empresaId: empresa.id, tipo: decisao === 'aprovado' ? 'aprovada' : 'recusada', ...avisoColab, justificativaId: j.id });
 }
 
 /** Para quem vão os e-mails do RH (oficial, previsto, cancelamento, retificação) */
@@ -405,6 +415,7 @@ async function enviarLembretes(db: Db, empresa: Empresa, limite: number) {
     if (c?.email) await enviarEmail({ empresa, to: listaEmails(c.email), ...m }).catch((e) => console.error('lembrete', e));
     if (c?.telefone)
       await enviarWhatsapp(c.telefone, process.env.WHATSAPP_MODELO_LEMBRETE, [j.colaborador_nome.split(' ')[0], fmtData(j.data), link]).catch((e) => console.error('wa lembrete', e));
+    await notificarColaborador(db, j.colaborador_id, { empresaId: empresa.id, tipo: 'lembrete', titulo: 'Confirme seu horário', corpo: `${fmtData(j.data)}: confirme como foi o dia para enviar ao RH.`, url: '/', justificativaId: j.id });
   }
 }
 
@@ -426,6 +437,7 @@ async function perguntarGestao(db: Db, empresa: Empresa, j: Just, escalado: bool
     { titulo: escalado ? 'Sem resposta: confirme' : 'Confirme antes do RH', corpo: `${pergunta} (${tipo} · ${fmtData(j.data)})`, url: '/painel' },
     { modelo: process.env.WHATSAPP_MODELO_CONFIRMAR, params: [pergunta, tipo, fmtData(j.data), link] }
   );
+  await notificarGestores(db, dest.map((d) => d.id), { empresaId: empresa.id, tipo: 'confirmar', titulo: escalado ? 'Sem resposta: confirme' : 'Confirme antes do RH', corpo: `${pergunta} (${tipo} · ${fmtData(j.data)})`, url: '/painel', justificativaId: j.id });
   await enviarTeams(
     setor?.teams_webhook_url || empresa.teams_webhook_url,
     `${escalado ? 'Sem resposta: ' : '❓ '}${pergunta}`,
@@ -860,6 +872,7 @@ export async function criarJustificativa(
     console.error('avisar pendente', e);
   }
   await enviarPushColab(db, [j.colaborador_id], { titulo: 'Justificativa registrada', corpo: 'Enviada para aprovação da liderança.', url: '/' }).catch((e) => console.error('push colab', e));
+  await notificarColaborador(db, j.colaborador_id, { empresaId: empresa.id, tipo: 'registrada', titulo: 'Justificativa registrada', corpo: 'Enviada para aprovação da liderança.', url: '/', justificativaId: j.id });
   await evento(db, j, 'justificativa.criada');
   await checarRecorrencia(db, empresa, j).catch((e) => console.error('recorrência', e));
   return j;

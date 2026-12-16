@@ -92,5 +92,13 @@ export function empresaPublica(e: Empresa, pedirLocalCalc?: boolean) {
 export type EmpresaPublica = ReturnType<typeof empresaPublica>;
 
 export function urlApp() {
-  return (process.env.NEXT_PUBLIC_APP_URL || '').replace(/\/$/, '');
+  // Endereço absoluto do sistema para os links de e-mail. Tenta várias variáveis
+  // (nomes diferentes já usados) e, por fim, assume o domínio público, para o link
+  // nunca sair vazio/relativo (o que levava a 404 ao clicar no e-mail).
+  const base =
+    process.env.NEXT_PUBLIC_APP_URL ||
+    process.env.NEXT_PUBLIC_SISTEMA_URL ||
+    process.env.NEXT_PUBLIC_SITE_URL ||
+    'https://thepoit.com';
+  return base.trim().replace(/\/$/, '');
 }
