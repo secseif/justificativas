@@ -23,6 +23,7 @@ import MinhaConta from '@/components/painel/MinhaConta';
 import NovaJustificativa from '@/components/painel/NovaJustificativa';
 import Admin from '@/components/painel/admin/Admin';
 import { Avatar } from '@/components/painel/Avatar';
+import { Sininho, type Notif as NotifSininho } from '@/components/Sininho';
 import type { Contexto, Opcao } from '@/components/painel/tipos';
 
 type Aba = 'nova' | 'pendentes' | 'historico' | 'relatorios' | 'visao' | 'alertas' | 'admin' | 'suporte' | 'conta';
@@ -265,11 +266,20 @@ function Principal({ ctx, recarregar, sair, abaInicial, como }: { ctx: Contexto;
   return (
     <>
       <Topo ctx={ctx} direita={
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-          <button onClick={() => setAba('conta')} title="Minha conta" aria-label="Minha conta" style={{ border: 'none', background: 'none', padding: 0, cursor: 'pointer', lineHeight: 0, borderRadius: '50%', boxShadow: '0 0 0 2px rgba(255,255,255,.3)' }}>
-            <Avatar foto={ctx.gestor.foto_url} nome={ctx.gestor.nome} tamanho={42} />
-          </button>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}><RelatarProblema como="gestao" />{sair}</span>
+        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 14, flexShrink: 0 }}>
+          <div style={{ paddingTop: 2 }}>
+            <Sininho
+              carregar={async () => (await api<{ itens: NotifSininho[]; naoLidas: number }>('/api/gestor/notificacoes')).j}
+              marcar={async (id) => { await api('/api/gestor/notificacoes', { method: 'POST', body: id ? { id } : {} }); }}
+              aoAbrirItem={(n) => { if ((n.url || '').includes('/painel')) setAba('pendentes'); }}
+            />
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
+            <button onClick={() => setAba('conta')} title="Minha conta" aria-label="Minha conta" style={{ border: 'none', background: 'none', padding: 0, cursor: 'pointer', lineHeight: 0, borderRadius: '50%', boxShadow: '0 0 0 2px rgba(255,255,255,.3)' }}>
+              <Avatar foto={ctx.gestor.foto_url} nome={ctx.gestor.nome} tamanho={42} />
+            </button>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}><RelatarProblema como="gestao" />{sair}</span>
+          </div>
         </div>
       } />
       <main className="conteudo largo">
