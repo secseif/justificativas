@@ -24,6 +24,7 @@ import NovaJustificativa from '@/components/painel/NovaJustificativa';
 import Admin from '@/components/painel/admin/Admin';
 import { Avatar } from '@/components/painel/Avatar';
 import { Sininho, type Notif as NotifSininho } from '@/components/Sininho';
+import { AtivarAvisos } from '@/components/AtivarAvisos';
 import type { Contexto, Opcao } from '@/components/painel/tipos';
 
 type Aba = 'nova' | 'pendentes' | 'historico' | 'relatorios' | 'visao' | 'alertas' | 'admin' | 'suporte' | 'conta';
@@ -297,6 +298,7 @@ function Principal({ ctx, recarregar, sair, abaInicial, como }: { ctx: Contexto;
         </div>
       } />
       <main className="conteudo largo">
+        <AtivarAvisos chave={ctx.pushChave ?? undefined} inscrever={async (sub) => (await api('/api/gestor/push', { method: 'POST', body: sub })).ok} />
         {ctx.ciclo?.somenteLeitura && (
           <div className="aviso erro">
             <strong>Piloto encerrado: modo somente leitura.</strong> Histórico, relatórios e exportação continuam disponíveis, mas não entram justificativas, aprovações nem cadastros novos.
