@@ -16,6 +16,7 @@ import { Formulario } from '@/components/justificativa/Formulario';
 import { baixarComprovante } from '@/components/justificativa/comprovante';
 import { protocolo } from '@/lib/protocolo';
 import AvisosCelular from './AvisosCelular';
+import { AtivarAvisos } from '@/components/AtivarAvisos';
 
 type Eu = {
   ehGestor?: boolean;
@@ -241,6 +242,9 @@ export default function AppColaborador({ empresa, modo }: { empresa: EmpresaPubl
         )}
         {estado === 'dentro' && eu?.somenteLeitura && (
           <div className="aviso alerta">O período de piloto terminou. Você ainda pode consultar seu histórico, mas não é possível enviar justificativas novas por aqui. Procure sua liderança.</div>
+        )}
+        {estado === 'dentro' && eu && !quiosque && token && (
+          <AtivarAvisos chave={process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY} inscrever={async (sub) => (await apiColab('/api/colaborador/push', { method: 'POST', token, body: sub })).ok} />
         )}
         {estado === 'dentro' && eu && (
           eu.termoPendente ? (
