@@ -32,7 +32,9 @@ export function Sininho({
   const [aberto, setAberto] = useState(false);
   const [itens, setItens] = useState<Notif[]>([]);
   const [naoLidas, setNaoLidas] = useState(0);
+  const [pos, setPos] = useState({ top: 64, right: 8 });
   const ref = useRef<HTMLDivElement>(null);
+  const btnRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     const atualizar = () => carregar().then((r) => { setItens(r.itens); setNaoLidas(r.naoLidas); }).catch(() => {});
@@ -51,6 +53,10 @@ export function Sininho({
 
   async function alternar() {
     const novo = !aberto;
+    if (novo && btnRef.current) {
+      const r = btnRef.current.getBoundingClientRect();
+      setPos({ top: Math.round(r.bottom + 8), right: Math.max(8, Math.round(window.innerWidth - r.right)) });
+    }
     setAberto(novo);
     if (novo && naoLidas > 0) {
       setNaoLidas(0);
@@ -61,7 +67,7 @@ export function Sininho({
 
   return (
     <div ref={ref} style={{ position: 'relative' }}>
-      <button onClick={alternar} aria-label="Notificações" title="Notificações" style={{ border: 'none', background: 'none', cursor: 'pointer', position: 'relative', padding: 4, color: '#fff', lineHeight: 0 }}>
+      <button ref={btnRef} onClick={alternar} aria-label="Notificações" title="Notificações" style={{ border: 'none', background: 'none', cursor: 'pointer', position: 'relative', padding: 4, color: '#fff', lineHeight: 0 }}>
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
           <path d="M13.73 21a2 2 0 0 1-3.46 0" />
@@ -73,7 +79,7 @@ export function Sininho({
         )}
       </button>
       {aberto && (
-        <div style={{ position: 'absolute', right: 0, top: 'calc(100% + 8px)', width: 300, maxWidth: '86vw', maxHeight: 400, overflowY: 'auto', background: '#fff', color: '#16191D', border: '1px solid #e5e2db', borderRadius: 12, boxShadow: '0 12px 34px rgba(0,0,0,.2)', zIndex: 1000 }}>
+        <div style={{ position: 'fixed', right: pos.right, top: pos.top, width: 'min(320px, calc(100vw - 16px))', maxHeight: 'min(70vh, 460px)', overflowY: 'auto', background: '#fff', color: '#16191D', border: '1px solid #e5e2db', borderRadius: 12, boxShadow: '0 12px 34px rgba(0,0,0,.2)', zIndex: 3000 }}>
           <div style={{ padding: '10px 14px', fontWeight: 600, borderBottom: '1px solid #eee', fontSize: 14, position: 'sticky', top: 0, background: '#fff' }}>Notificações</div>
           {itens.length === 0 && <div style={{ padding: 16, fontSize: 13, color: '#777' }}>Nada por aqui ainda.</div>}
           {itens.map((n) => {
