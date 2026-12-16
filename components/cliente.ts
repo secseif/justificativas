@@ -48,6 +48,7 @@ export async function api<T = Record<string, unknown>>(
   const { data } = await supabaseBrowser().auth.getSession();
   const r = await fetch(rota, {
     method: init?.method ?? 'GET',
+    cache: 'no-store',
     headers: comQuiosque({ 'Content-Type': 'application/json', Authorization: `Bearer ${data.session?.access_token ?? ''}` }),
     body: init?.body !== undefined ? JSON.stringify(init.body) : undefined,
   });
@@ -64,6 +65,7 @@ export async function apiColab<T = Record<string, unknown>>(
   if (init?.token) headers.Authorization = `Colab ${init.token}`;
   const r = await fetch(rota, {
     method: init?.method ?? 'GET',
+    cache: 'no-store',
     headers,
     credentials: 'same-origin',
     body: init?.body !== undefined ? JSON.stringify(init.body) : undefined,

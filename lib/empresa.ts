@@ -12,6 +12,7 @@ export type Empresa = {
   limite_colaboradores: number | null;
   fuso: string;
   email_destino_padrao: string | null;
+  email_copia: string | null;
   prazo_retroativo_horas: number;
   escalonamento_horas: number;
   recorrencia_qtd: number;

@@ -61,11 +61,12 @@ export const RECURSOS: Record<string, Recurso> = {
   },
   setores: {
     id: 'setores', titulo: 'Setores', singular: 'setor', tabela: 'setores', ordem: 'nome', busca: ['nome'],
-    selecionar: 'id, nome, email_destino, teams_webhook_url, unidade_id, ativo, unidades(nome)',
+    selecionar: 'id, nome, email_destino, email_copia, teams_webhook_url, unidade_id, ativo, unidades(nome)',
     apagar: 'desativar',
     campos: [
       { nome: 'nome', rotulo: 'Nome', tipo: 'texto', obrigatorio: true, naTabela: true },
       { nome: 'email_destino', rotulo: 'E-mail que recebe as aprovadas', tipo: 'emails', naTabela: true, dica: 'Vazio = e-mail padrão da empresa. Vários: separe por vírgula.' },
+      { nome: 'email_copia', rotulo: 'Sempre em cópia (CC) deste setor', tipo: 'emails', dica: 'Recebem cópia das justificativas deste setor. Soma com a cópia geral da empresa. Vários: separe por vírgula.' },
       { nome: 'teams_webhook_url', rotulo: 'Webhook do Teams (opcional)', tipo: 'url', dica: 'Canal do Teams que recebe os avisos de pendência deste setor.' },
       { nome: 'unidade_id', rotulo: 'Unidade', tipo: 'ref', ref: 'unidades', naTabela: true, dica: 'Onde o setor fica. A presença é conferida no centro e na rede desta unidade.' },
       { nome: 'ativo', rotulo: 'Ativo', tipo: 'bool', naTabela: true },
@@ -244,6 +245,7 @@ export const CAMPOS_EMPRESA: Campo[] = [
   { nome: 'dominio', rotulo: 'Domínio próprio (opcional)', tipo: 'texto', dica: 'ex.: justificativas.suaempresa.com.br — aponte o DNS para a Vercel.' },
   { nome: 'fuso', rotulo: 'Fuso horário', tipo: 'texto', dica: 'ex.: America/Cuiaba, America/Sao_Paulo' },
   { nome: 'email_destino_padrao', rotulo: 'E-mail padrão do RH/DP', tipo: 'emails' },
+  { nome: 'email_copia', rotulo: 'Sempre em cópia (CC) no e-mail do RH', tipo: 'emails', dica: 'Essas pessoas recebem cópia de toda justificativa enviada ao RH. Vários: separe por vírgula.' },
   { nome: 'prazo_retroativo_horas', rotulo: 'Prazo para justificar depois (horas)', tipo: 'inteiro', min: 1, max: 720 },
   { nome: 'escalonamento_horas', rotulo: 'Escalonar pendência parada após (horas)', tipo: 'inteiro', min: 1, max: 720 },
   { nome: 'recorrencia_qtd', rotulo: 'Alerta de recorrência: nº de ocorrências', tipo: 'inteiro', min: 2, max: 100 },

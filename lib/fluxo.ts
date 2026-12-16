@@ -130,7 +130,7 @@ function horaDoEvento(j: Just, inicioTurno?: string | null) {
   return hm(j.hora_chegada) || '00:00';
 }
 
-type Setor = { id: string; nome: string; email_destino: string | null; teams_webhook_url: string | null };
+type Setor = { id: string; nome: string; email_destino: string | null; email_copia: string | null; teams_webhook_url: string | null };
 
 export class ErroNegocio extends Error {
   constructor(msg: string, public status = 400, public extra?: Record<string, unknown>) {
@@ -160,7 +160,7 @@ function dadosLinhas(j: Just, setor?: string | null): DadosLinhas {
 }
 
 async function carregarSetor(db: Db, id: string) {
-  const { data } = await db.from('setores').select('id, nome, email_destino, teams_webhook_url').eq('id', id).maybeSingle();
+  const { data } = await db.from('setores').select('id, nome, email_destino, email_copia, teams_webhook_url').eq('id', id).maybeSingle();
   return data as Setor | null;
 }
 
@@ -276,12 +276,15 @@ async function destinosRH(db: Db, empresa: Empresa, j: Just) {
   const setor = await carregarSetor(db, j.setor_id);
   const destino = listaEmails(setor?.email_destino || empresa.email_destino_padrao || process.env.EMAIL_DESTINO);
   if (!destino.length) throw new ErroNegocio('Nenhum e-mail de destino configurado (setor, empresa ou EMAIL_DESTINO).');
-  let cc: string[] = [];
+  const cc = new Set<string>();
   if ((process.env.EMAIL_COPIA_GESTORES ?? 'true') === 'true') {
     const g = await gestoresQueCobrem(db, empresa.id, j.setor_id, j.turno_id, cargosAvisar(j, CARGOS_APROVAM), j.area_id);
-    cc = g.map((x) => x.email.toLowerCase());
+    for (const x of g) cc.add(x.email.toLowerCase());
   }
-  return { setor, destino, cc };
+  // Cópias fixas da empresa (Configurações) + do setor (Setores)
+  for (const e of listaEmails(empresa.email_copia)) cc.add(e.toLowerCase());
+  for (const e of listaEmails(setor?.email_copia)) cc.add(e.toLowerCase());
+  return { setor, destino, cc: [...cc] };
 }
 
 /** E-mail oficial para o RH/DP depois da aprovação final */

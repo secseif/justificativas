@@ -46,7 +46,7 @@ export default function Configuracoes({ aoMudar }: { aoMudar: () => void }) {
   const origem = typeof window !== 'undefined' ? window.location.origin : '';
   const secoes: [string, string[]][] = [
     ['Identidade', ['nome', 'logo_url', 'cor_primaria', 'dominio', 'fuso']],
-    ['E-mails e prazos', ['email_destino_padrao', 'email_horario_inicio', 'email_horario_fim', 'email_dias', 'recusa_ao_dp', 'prazo_retroativo_horas', 'escalonamento_horas', 'exportacao_mensal']],
+    ['E-mails e prazos', ['email_destino_padrao', 'email_copia', 'email_horario_inicio', 'email_horario_fim', 'email_dias', 'recusa_ao_dp', 'prazo_retroativo_horas', 'escalonamento_horas', 'exportacao_mensal']],
     ['Avisos antecipados', ['janela_confirmacao_min', 'tolerancia_ajuste_min', 'email_previsto']],
     ['Presença na unidade', ['exigir_presenca']],
     ['Microsoft Teams', ['teams_webhook_url']],
