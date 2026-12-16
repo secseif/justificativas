@@ -228,6 +228,20 @@ function Principal({ ctx, recarregar, sair, abaInicial, como }: { ctx: Contexto;
   const [colabRel, setColabRel] = useState<{ id: string; nome: string } | null>(null);
   const [novSuporte, setNovSuporte] = useState(0);
   const [destacar, setDestacar] = useState<string | null>(null);
+  const [assinando, setAssinando] = useState(false);
+  const podeAssinar = ['admin', 'rh'].includes(ctx.gestor.cargo);
+  async function assinar() {
+    setAssinando(true);
+    const r = await api<{ initPoint?: string }>('/api/assinatura/criar', { method: 'POST', body: {} });
+    setAssinando(false);
+    if (r.ok && r.j.initPoint) window.location.href = r.j.initPoint;
+    else alert(r.j.erro || 'Não foi possível iniciar a assinatura agora.');
+  }
+  const botaoAssinar = podeAssinar ? (
+    <div style={{ marginTop: 10 }}>
+      <button className="btn pequeno" onClick={assinar} disabled={assinando}>{assinando ? 'Abrindo…' : 'Assinar agora'}</button>
+    </div>
+  ) : null;
   useEffect(() => {
     api<{ chamados: { novidade_cliente: boolean }[] }>('/api/suporte').then((r) => r.ok && setNovSuporte(r.j.chamados.filter((c) => c.novidade_cliente).length));
   }, []);
@@ -287,11 +301,13 @@ function Principal({ ctx, recarregar, sair, abaInicial, como }: { ctx: Contexto;
           <div className="aviso erro">
             <strong>Piloto encerrado: modo somente leitura.</strong> Histórico, relatórios e exportação continuam disponíveis, mas não entram justificativas, aprovações nem cadastros novos.
             {ctx.ciclo.exclusaoEm ? ` Sem assinatura, os dados serão excluídos em ${new Date(ctx.ciclo.exclusaoEm).toLocaleDateString('pt-BR')}; exporte o que quiser guardar.` : ''}
+            {botaoAssinar}
           </div>
         )}
         {!ctx.ciclo?.somenteLeitura && ctx.ciclo?.situacao === 'piloto' && ctx.ciclo.diasRestantes !== null && ctx.ciclo.diasRestantes <= 15 && (
           <div className="aviso alerta">
             <strong>Seu piloto termina em {ctx.ciclo.diasRestantes} dia(s)</strong> ({ctx.ciclo.pilotoFim?.split('-').reverse().join('/')}). Depois disso, sem assinatura, o sistema fica somente para consulta por 30 dias e então os dados são excluídos.
+            {botaoAssinar}
           </div>
         )}
         {como && ctx.gestor.cracha !== como && (
