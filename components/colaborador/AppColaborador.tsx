@@ -10,6 +10,7 @@ import {
 import { apiColab, hojeISO, enviarAnexo, baixarArquivo, fotoParaDataUrl, obterLocal, chaveQuiosque, guardarChaveQuiosque, cacheSessao, mesAtualCliente } from '../cliente';
 import Acesso from './Acesso';
 import { EntradaPreferida } from '@/components/EntradaPreferida';
+import { Sininho, type Notif as NotifSininho } from '@/components/Sininho';
 import { lembrarEntrada } from '@/lib/entrada';
 import { Formulario } from '@/components/justificativa/Formulario';
 import { baixarComprovante } from '@/components/justificativa/comprovante';
@@ -203,7 +204,15 @@ export default function AppColaborador({ empresa, modo }: { empresa: EmpresaPubl
             </div>
           </div>
           {estado === 'dentro' ? (
-            <button className="botao-link" onClick={sair}>{quiosque ? 'Finalizar' : 'Sair'}</button>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 12 }}>
+              {!quiosque && token && (
+                <Sininho
+                  carregar={async () => (await apiColab<{ itens: NotifSininho[]; naoLidas: number }>('/api/colaborador/notificacoes', { token })).j}
+                  marcar={async (id) => { await apiColab('/api/colaborador/notificacoes', { method: 'POST', body: id ? { id } : {}, token }); }}
+                />
+              )}
+              <button className="botao-link" onClick={sair}>{quiosque ? 'Finalizar' : 'Sair'}</button>
+            </span>
           ) : (
             !quiosque && <a className="link-topo" href="/painel">Sou gestor</a>
           )}

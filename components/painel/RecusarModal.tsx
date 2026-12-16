@@ -48,6 +48,9 @@ export default function RecusarModal({
           )}
         </p>
         {!um && <p className="meta" style={{ margin: 0 }}>{itens.slice(0, 6).map((j) => j.colaborador_nome.split(' ')[0]).join(', ')}{itens.length > 6 ? ` e mais ${itens.length - 6}` : ''}.</p>}
+        <div className="aviso alerta">
+          Ao recusar, você assume estar ciente de que isso poderá acarretar advertência {um ? 'ao colaborador(a)' : 'aos colaboradores(as)'}. Deseja continuar?
+        </div>
         <div className="acoes" style={{ justifyContent: 'flex-end' }}>
           <button className="btn pequeno neutro" onClick={aoFechar}>Não, voltar</button>
           <button className="btn pequeno perigo" onClick={() => setPasso(2)}>Sim, recusar</button>
