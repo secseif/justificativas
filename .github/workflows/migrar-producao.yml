@@ -1,0 +1,39 @@
+name: Migrar produção
+
+on:
+  push:
+    branches: [main]
+    paths: ['supabase/**']
+  workflow_dispatch:
+
+concurrency:
+  group: migrar-producao
+  cancel-in-progress: false
+
+jobs:
+  migrar:
+    name: Aplicar scripts no banco de produção
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verificar segredo
+        run: |
+          if [ -z "${{ secrets.SUPABASE_DB_URL }}" ]; then
+            echo "::error::Defina o segredo SUPABASE_DB_URL para aplicar as migrations em producao."
+            exit 1
+          fi
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
+      - name: Rodar scripts genericos (idempotentes)
+        env:
+          PGURL: ${{ secrets.SUPABASE_DB_URL }}
+          PGOPTIONS: "-c client_min_messages=warning"
+        run: |
+          set -euo pipefail
+          P="psql $PGURL -v ON_ERROR_STOP=1 -q -X"
+          GENERICOS=$(ls supabase/[0-9][0-9]_*.sql | grep -Ev '/0[1-4]_|/06_|/07_|/09_|/11_|/34_' | sort)
+          for f in $GENERICOS; do
+            echo "== aplicando $f"
+            $P -f "$f" >/dev/null
+          done
+          echo "OK: banco de producao atualizado."
