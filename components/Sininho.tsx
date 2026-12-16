@@ -55,7 +55,10 @@ export function Sininho({
     const novo = !aberto;
     if (novo && btnRef.current) {
       const r = btnRef.current.getBoundingClientRect();
-      setPos({ top: Math.round(r.bottom + 8), right: Math.max(8, Math.round(window.innerWidth - r.right)) });
+      const largura = Math.min(320, window.innerWidth - 16);
+      const rightMax = Math.max(8, window.innerWidth - largura - 8); // garante que não saia pela esquerda
+      const right = Math.min(Math.max(8, Math.round(window.innerWidth - r.right)), rightMax);
+      setPos({ top: Math.round(r.bottom + 8), right });
     }
     setAberto(novo);
     if (novo && naoLidas > 0) {
