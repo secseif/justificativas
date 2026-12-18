@@ -46,7 +46,7 @@ export default function Configuracoes({ aoMudar }: { aoMudar: () => void }) {
   const origem = typeof window !== 'undefined' ? window.location.origin : '';
   const secoes: [string, string[]][] = [
     ['Identidade', ['nome', 'logo_url', 'cor_primaria', 'dominio', 'fuso']],
-    ['E-mails e prazos', ['email_destino_padrao', 'email_copia', 'email_horario_inicio', 'email_horario_fim', 'email_dias', 'recusa_ao_dp', 'prazo_retroativo_horas', 'escalonamento_horas', 'exportacao_mensal']],
+    ['E-mails e prazos', ['email_destino_padrao', 'email_copia', 'email_agrupar', 'email_horario_inicio', 'email_horario_fim', 'email_dias', 'recusa_ao_dp', 'prazo_retroativo_horas', 'escalonamento_horas', 'exportacao_mensal']],
     ['Avisos antecipados', ['janela_confirmacao_min', 'tolerancia_ajuste_min', 'email_previsto']],
     ['Presença na unidade', ['exigir_presenca']],
     ['Microsoft Teams', ['teams_webhook_url']],
@@ -79,7 +79,11 @@ export default function Configuracoes({ aoMudar }: { aoMudar: () => void }) {
               ) : (
                 <label key={c.nome} className="campo">
                   {c.rotulo}
-                  {c.tipo === 'textoLongo' ? (
+                  {c.tipo === 'enum' ? (
+                    <select value={String(form[c.nome] ?? (c.opcoes?.[0]?.valor ?? ''))} onChange={(e) => setForm({ ...form, [c.nome]: e.target.value })}>
+                      {(c.opcoes ?? []).map((o) => <option key={o.valor} value={o.valor}>{o.rotulo}</option>)}
+                    </select>
+                  ) : c.tipo === 'textoLongo' ? (
                     <textarea rows={5} value={String(form[c.nome] ?? '')} onChange={(e) => setForm({ ...form, [c.nome]: e.target.value })} />
                   ) : (
                     <input
