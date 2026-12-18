@@ -13,6 +13,7 @@ export type Empresa = {
   fuso: string;
   email_destino_padrao: string | null;
   email_copia: string | null;
+  email_agrupar: 'individual' | 'turno' | 'dia' | 'ao_aprovar';
   prazo_retroativo_horas: number;
   escalonamento_horas: number;
   recorrencia_qtd: number;

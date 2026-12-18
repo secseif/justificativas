@@ -9,7 +9,7 @@ import { pessoaCobre, podeVer } from './gestor';
 import { auditar, SISTEMA, type Ator } from './auditoria';
 import { gestoresQueCobrem, type Destinatario } from './destinatarios';
 import {
-  enviarEmail, listaEmails, modeloAprovado, modeloPendente, modeloDecisaoColaborador, modeloRecorrencia,
+  enviarEmail, listaEmails, modeloAprovado, modeloAprovadoLote, modeloPendente, modeloDecisaoColaborador, modeloRecorrencia,
   explicarErroEmail, modeloPrevisto, modeloCancelamento, modeloRetificacao, modeloRecusa, modeloLembreteConfirmacao, modeloPerguntaGestao, type ExtraOficial,
 } from './email';
 import { avaliarOrigem, type Local } from './presenca';
@@ -288,15 +288,8 @@ async function destinosRH(db: Db, empresa: Empresa, j: Just) {
 }
 
 /** E-mail oficial para o RH/DP depois da aprovação final */
-export async function enviarEmailFinal(db: Db, empresa: Empresa, j: Just) {
-  let dest;
-  try {
-    dest = await destinosRH(db, empresa, j);
-  } catch (e) {
-    await db.from('justificativas').update({ email_erro: explicarErroEmail(e), email_erro_em: new Date().toISOString() }).eq('id', j.id);
-    throw e;
-  }
-  const { setor, destino, cc } = dest;
+async function dadosOficial(db: Db, empresa: Empresa, j: Just) {
+  const { setor, destino, cc } = await destinosRH(db, empresa, j);
   const { data: aps } = await db
     .from('aprovacoes')
     .select('nivel, gestor_desc, gestores!aprovacoes_gestor_id_fkey(nome, cargo)')
@@ -329,9 +322,20 @@ export async function enviarEmailFinal(db: Db, empresa: Empresa, j: Just) {
       confirmacao = 'nao_confirmada';
     }
   }
-  const m = modeloAprovado(empresa, dadosLinhas(j, setor?.nome), aprovadores, extra);
+  return { setor, destino, cc, aprovadores, extra, confirmacao, dados: dadosLinhas(j, setor?.nome) };
+}
+
+export async function enviarEmailFinal(db: Db, empresa: Empresa, j: Just) {
+  let d;
   try {
-    await enviarEmail({ empresa, to: destino, cc, ...m });
+    d = await dadosOficial(db, empresa, j);
+  } catch (e) {
+    await db.from('justificativas').update({ email_erro: explicarErroEmail(e), email_erro_em: new Date().toISOString() }).eq('id', j.id);
+    throw e;
+  }
+  const m = modeloAprovado(empresa, d.dados, d.aprovadores, d.extra);
+  try {
+    await enviarEmail({ empresa, to: d.destino, cc: d.cc, ...m });
   } catch (e) {
     await db.from('justificativas').update({ email_erro: explicarErroEmail(e), email_erro_em: new Date().toISOString() }).eq('id', j.id);
     await registrarErro(e, { origem: 'email', rota: 'e-mail oficial ao RH', empresaId: empresa.id, db });
@@ -339,15 +343,121 @@ export async function enviarEmailFinal(db: Db, empresa: Empresa, j: Just) {
   }
   await db
     .from('justificativas')
-    .update({ email_enviado: true, email_agendado: false, email_oficial_em: new Date().toISOString(), confirmacao, email_erro: null, email_erro_em: null })
+    .update({ email_enviado: true, email_agendado: false, email_oficial_em: new Date().toISOString(), confirmacao: d.confirmacao, email_erro: null, email_erro_em: null })
     .eq('id', j.id);
+}
+
+/**
+ * Modo "ao aprovar em lote": pega as justificativas (destas ids) que ficaram prontas
+ * para o RH, agrupa por setor+turno+dia e manda agora — uma por grupo (grupo de 1 = modelo normal).
+ */
+export async function enviarAprovadasAgora(db: Db, empresa: Empresa, ids: string[]) {
+  if (!ids.length) return 0;
+  const { data } = await db
+    .from('justificativas')
+    .select('*')
+    .in('id', ids)
+    .eq('status', 'aprovado')
+    .eq('email_agendado', true)
+    .eq('email_enviado', false);
+  const prontos = (data ?? []) as Just[];
+  const grupos = new Map<string, Just[]>();
+  for (const j of prontos) {
+    const k = `${j.setor_id ?? ''}|${j.turno_id ?? ''}|${j.data}`;
+    const g = grupos.get(k);
+    if (g) g.push(j);
+    else grupos.set(k, [j]);
+  }
+  let n = 0;
+  for (const grupo of grupos.values()) {
+    const travadas: Just[] = [];
+    for (const j of grupo) {
+      const { data: pego } = await db
+        .from('justificativas')
+        .update({ email_agendado: false })
+        .eq('id', j.id)
+        .eq('email_agendado', true)
+        .eq('email_enviado', false)
+        .select('*')
+        .maybeSingle();
+      if (pego) travadas.push(pego as Just);
+    }
+    if (!travadas.length) continue;
+    try {
+      await enviarEmailFinalLote(db, empresa, travadas);
+      n += travadas.length;
+    } catch (e) {
+      console.error('enviar aprovadas agora', e);
+      for (const j of travadas) await db.from('justificativas').update({ email_agendado: true }).eq('id', j.id);
+    }
+  }
+  return n;
+}
+
+/** Envia várias justificativas (mesmo setor/turno/dia) num único e-mail. Com só uma, usa o modelo normal. */
+export async function enviarEmailFinalLote(db: Db, empresa: Empresa, lista: Just[]) {
+  if (lista.length === 1) return enviarEmailFinal(db, empresa, lista[0]);
+  const montados: { j: Just; d: Awaited<ReturnType<typeof dadosOficial>> }[] = [];
+  for (const j of lista) {
+    try {
+      montados.push({ j, d: await dadosOficial(db, empresa, j) });
+    } catch (e) {
+      await db.from('justificativas').update({ email_erro: explicarErroEmail(e), email_erro_em: new Date().toISOString() }).eq('id', j.id);
+      throw e;
+    }
+  }
+  const base = montados[0].d;
+  const cc = [...new Set(montados.flatMap((x) => x.d.cc))];
+  const m = modeloAprovadoLote(
+    empresa,
+    { setor: base.dados.setor ?? null, turno: base.dados.turno, data: base.dados.data, total: montados.length },
+    montados.map((x) => ({ d: x.d.dados, aprovadores: x.d.aprovadores, extra: x.d.extra }))
+  );
+  try {
+    await enviarEmail({ empresa, to: base.destino, cc, ...m });
+  } catch (e) {
+    for (const x of montados) await db.from('justificativas').update({ email_erro: explicarErroEmail(e), email_erro_em: new Date().toISOString() }).eq('id', x.j.id);
+    await registrarErro(e, { origem: 'email', rota: 'e-mail oficial ao RH (lote)', empresaId: empresa.id, db });
+    throw e;
+  }
+  const agora = new Date().toISOString();
+  for (const x of montados)
+    await db
+      .from('justificativas')
+      .update({ email_enviado: true, email_agendado: false, email_oficial_em: agora, confirmacao: x.d.confirmacao, email_erro: null, email_erro_em: null })
+      .eq('id', x.j.id);
+}
+
+/**
+ * Quando a empresa agrupa e-mails, calcula quando o lote deste item deve sair:
+ * fim do turno (modo 'turno') ou fim do expediente (modo 'dia'). Devolve null se
+ * for individual ou se o turno/expediente já fechou (aí sai na hora, sozinha).
+ */
+async function horaLoteEm(db: Db, empresa: Empresa, j: Just): Promise<Date | null> {
+  if (empresa.email_agrupar !== 'turno' && empresa.email_agrupar !== 'dia') return null;
+  const { data: hoje } = agoraNoFuso(empresa.fuso);
+  let hora = (empresa.email_horario_fim || '17:00').slice(0, 5);
+  if (empresa.email_agrupar === 'turno' && j.turno_id) {
+    const { data: t } = await db.from('turnos').select('fim').eq('id', j.turno_id).maybeSingle();
+    if (t?.fim) hora = String(t.fim).slice(0, 5);
+  }
+  const quando = instanteNoFuso(hoje, hora, empresa.fuso);
+  return quando.getTime() > Date.now() ? quando : null;
 }
 
 /**
  * Aprovação final: o e-mail oficial para o RH só sai em horário administrativo
  * (e, no aviso antecipado, só depois da ocorrência). Fora disso, fica agendado.
+ * Se a empresa agrupa, fica agendado para o fim do turno/expediente.
  */
 export async function enviarOuAgendarEmailFinal(db: Db, empresa: Empresa, j: Just): Promise<{ agendado: boolean; quando?: string }> {
+  const lote = await horaLoteEm(db, empresa, j);
+  if (lote) {
+    const existente = j.email_liberar_em ? new Date(j.email_liberar_em) : null;
+    const quando = existente && existente.getTime() > lote.getTime() ? existente : lote;
+    await db.from('justificativas').update({ email_agendado: true, email_liberar_em: quando.toISOString() }).eq('id', j.id);
+    return { agendado: true, quando: `a partir de ${dataHoraNoFuso(empresa.fuso, quando)}` };
+  }
   if (j.email_liberar_em && new Date(j.email_liberar_em).getTime() > Date.now()) {
     await db.from('justificativas').update({ email_agendado: true }).eq('id', j.id);
     return { agendado: true, quando: `a partir de ${dataHoraNoFuso(empresa.fuso, new Date(j.email_liberar_em))}` };
@@ -545,8 +655,9 @@ export async function enviarEmailsAgendados(db: Db, empresa: Empresa, limite = 5
     .order('decidido_em')
     .limit(limite);
   let oficiais = 0;
-  for (const j of (data ?? []) as Just[]) {
-    // marca antes para dois disparos simultâneos não mandarem em dobro
+  const prontos = (data ?? []) as Just[];
+  // trava uma justificativa antes de usar, para dois disparos simultâneos não mandarem em dobro
+  const travar = async (j: Just) => {
     const { data: pego } = await db
       .from('justificativas')
       .update({ email_agendado: false })
@@ -555,14 +666,46 @@ export async function enviarEmailsAgendados(db: Db, empresa: Empresa, limite = 5
       .eq('email_enviado', false)
       .select('*')
       .maybeSingle();
-    if (!pego) continue;
-    try {
-      await enviarEmailFinal(db, empresa, pego as Just);
-      n++;
-      oficiais++;
-    } catch (e) {
-      console.error('email agendado', j.id, e);
-      await db.from('justificativas').update({ email_agendado: true }).eq('id', j.id);
+    return (pego as Just) || null;
+  };
+
+  if (empresa.email_agrupar && empresa.email_agrupar !== 'individual') {
+    // agrupa por setor + turno + dia e manda um e-mail por grupo (um só = modelo normal)
+    const grupos = new Map<string, Just[]>();
+    for (const j of prontos) {
+      const k = `${j.setor_id ?? ''}|${j.turno_id ?? ''}|${j.data}`;
+      const g = grupos.get(k);
+      if (g) g.push(j);
+      else grupos.set(k, [j]);
+    }
+    for (const grupo of grupos.values()) {
+      const travadas: Just[] = [];
+      for (const j of grupo) {
+        const p = await travar(j);
+        if (p) travadas.push(p);
+      }
+      if (!travadas.length) continue;
+      try {
+        await enviarEmailFinalLote(db, empresa, travadas);
+        n += travadas.length;
+        oficiais += travadas.length;
+      } catch (e) {
+        console.error('email lote', e);
+        for (const j of travadas) await db.from('justificativas').update({ email_agendado: true }).eq('id', j.id);
+      }
+    }
+  } else {
+    for (const j of prontos) {
+      const pego = await travar(j);
+      if (!pego) continue;
+      try {
+        await enviarEmailFinal(db, empresa, pego);
+        n++;
+        oficiais++;
+      } catch (e) {
+        console.error('email agendado', j.id, e);
+        await db.from('justificativas').update({ email_agendado: true }).eq('id', j.id);
+      }
     }
   }
 
@@ -952,7 +1095,8 @@ export async function decidir(
   comentario: string,
   req: Request,
   horasConfirmadas?: Record<string, unknown> | null,
-  obsInterna?: string
+  obsInterna?: string,
+  opts: { adiarEmailOficial?: boolean } = {}
 ) {
   const { data } = await db.from('justificativas').select('*').eq('id', id).eq('empresa_id', ctx.empresa.id).maybeSingle();
   const bl = bloqueioEscrita(ctx.empresa);
@@ -1073,6 +1217,9 @@ export async function decidir(
           aviso = `Ajuste aprovado. O e-mail ${nova.email_enviado ? 'de retificação ' : ''}para o RH sai ${proximoExpediente(ctx.empresa)}.`;
       } else if (nova.modalidade === 'antecipada') {
         aviso = await agendarAntecipada(db, ctx.empresa, nova);
+      } else if (opts.adiarEmailOficial) {
+        // modo "ao aprovar em lote": segura para a rota juntar as aprovadas agora num e-mail só
+        await db.from('justificativas').update({ email_agendado: true, email_liberar_em: new Date().toISOString() }).eq('id', nova.id);
       } else {
         const r = await enviarOuAgendarEmailFinal(db, ctx.empresa, nova);
         if (r.agendado) aviso = `Aprovada. Como está fora do horário administrativo, o e-mail para o RH sai ${r.quando}.`;

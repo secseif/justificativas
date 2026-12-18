@@ -355,6 +355,40 @@ export function modeloAprovado(
   };
 }
 
+/** Várias justificativas do mesmo setor/turno/dia, empilhadas num único e-mail. */
+export function modeloAprovadoLote(
+  empresa: Empresa,
+  cab: { setor: string | null; turno: string; data: string; total: number },
+  itens: { d: DadosLinhas; aprovadores: { nome: string; cargo: string; desc?: string | null }[]; extra?: ExtraOficial }[]
+) {
+  const oi = saudacao(empresa.fuso);
+  const alvo = [cab.setor, cab.turno ? `Turno ${cab.turno}` : null].filter(Boolean).join(' · ') || 'Justificativas';
+  const linhasDe = (it: { d: DadosLinhas; extra?: ExtraOficial }) => {
+    const linhas = linhasJustificativa(it.d);
+    if (it.extra?.enviadaEm) linhas.push(['Registrada pelo colaborador em', it.extra.enviadaEm]);
+    return linhas;
+  };
+  const quemDe = (it: { aprovadores: { nome: string; cargo: string; desc?: string | null }[] }) =>
+    it.aprovadores.map((a) => a.desc || `${a.nome} (${CARGOS[a.cargo] ?? a.cargo})`).join(' e ');
+  const blocosHtml = itens
+    .map((it, i) => {
+      const x = blocoExtra(it.extra);
+      return `<div style="border:1px solid #ece8e0;border-left:3px solid ${esc(empresa.cor_primaria)};border-radius:8px;padding:12px 14px;margin:0 0 12px">
+        <p style="margin:0 0 8px;font-weight:bold">${i + 1} · ${esc(it.d.nome)}</p>
+        ${blocoLinhas(linhasDe(it))}${x.html}
+        <p style="color:#5A5F66;font-size:13px;margin:6px 0 0">Aprovada por ${esc(quemDe(it))}.</p>
+      </div>`;
+    })
+    .join('');
+  const blocosTxt = itens.map((it, i) => `${i + 1}) ${txt(linhasDe(it))}${blocoExtra(it.extra).texto}\nAprovada por ${quemDe(it)}.`).join('\n\n');
+  const titulo = `${alvo} · ${fmtData(cab.data)} · ${cab.total} justificativas`;
+  return {
+    assunto: `Justificativas de ponto · ${alvo} · ${fmtData(cab.data)} (${cab.total})`,
+    html: moldura(empresa, `<p>${oi}, seguem as justificativas aprovadas:</p><p style="color:#5A5F66;font-size:13px;margin:0 0 14px">${esc(titulo)}</p>${blocosHtml}`),
+    texto: `${oi}, seguem as justificativas aprovadas:\n${titulo}\n\n${blocosTxt}`,
+  };
+}
+
 /** Link para criar ou redefinir a senha do painel de gestão (sai pela forma de envio da empresa) */
 export function modeloAcessoGestao(empresa: Empresa, nome: string, link: string, tipo: 'convite' | 'recuperar') {
   const primeiro = (nome || '').split(' ')[0] || 'Olá';

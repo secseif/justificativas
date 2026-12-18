@@ -246,6 +246,12 @@ export const CAMPOS_EMPRESA: Campo[] = [
   { nome: 'fuso', rotulo: 'Fuso horário', tipo: 'texto', dica: 'ex.: America/Cuiaba, America/Sao_Paulo' },
   { nome: 'email_destino_padrao', rotulo: 'E-mail padrão do RH/DP', tipo: 'emails' },
   { nome: 'email_copia', rotulo: 'Sempre em cópia (CC) no e-mail do RH', tipo: 'emails', dica: 'Essas pessoas recebem cópia de toda justificativa enviada ao RH. Vários: separe por vírgula.' },
+  { nome: 'email_agrupar', rotulo: 'Agrupar os e-mails do RH', tipo: 'enum', opcoes: [
+    { valor: 'individual', rotulo: 'Uma a uma — envia na hora (padrão)' },
+    { valor: 'ao_aprovar', rotulo: 'Ao aprovar em lote — junta as aprovadas juntas e envia na hora' },
+    { valor: 'turno', rotulo: 'Por turno — junta e envia no fim de cada turno' },
+    { valor: 'dia', rotulo: 'Por dia — junta e envia no fim do expediente' },
+  ], dica: 'Como as justificativas aprovadas chegam ao RH. "Ao aprovar em lote": quando você usa "Aprovar selecionadas", as aprovadas vão juntas num e-mail só. Se sobrar só uma no grupo, ela vai sozinha no modelo de sempre.' },
   { nome: 'prazo_retroativo_horas', rotulo: 'Prazo para justificar depois (horas)', tipo: 'inteiro', min: 1, max: 720 },
   { nome: 'escalonamento_horas', rotulo: 'Escalonar pendência parada após (horas)', tipo: 'inteiro', min: 1, max: 720 },
   { nome: 'recorrencia_qtd', rotulo: 'Alerta de recorrência: nº de ocorrências', tipo: 'inteiro', min: 2, max: 100 },
